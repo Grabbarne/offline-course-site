@@ -173,3 +173,11 @@ body.no-l2 .l2f, body.no-l2 .tag.l2t { display: none !important; }
 body.ed-dropping .main { outline: 4px dashed var(--teal); outline-offset: -8px; background: rgba(33,122,138,.06); }
 body.ed-dropping .ed-dropzone { border-color: var(--teal); color: var(--teal); background: rgba(33,122,138,.08); }
 .ficon.fold { background: #f1c84b; color: #5a4300; }
+
+/* sorting several files into a group */
+.ed-sortbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 12px; margin: 0 0 10px; }
+.ed-sortbar .fld { margin: 0; min-width: 220px; }
+.ed-pick { width: 18px; height: 18px; margin: 0 6px 0 0; flex: none; cursor: pointer; }
+.ed-item.is-picked { border-color: var(--orange); background: rgba(255, 150, 0, .07); }
+button.ed-grp { font: inherit; border: 0; background: none; padding: 0; cursor: pointer; text-align: left; }
+button.ed-grp:hover { text-decoration: underline; }

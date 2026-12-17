@@ -77,7 +77,10 @@
     l2Original: ["{L2} original to download (optional)"],
     url: ["Web address"], linkTitle: ["Link title ({L1})"], linkTitleL2: ["Link title ({L2}, optional)"],
     upload: ["Upload..."], browse: ["Pick"],
-    addHead: ["Add material"], groupForNew: ["Group for new files"],
+    addHead: ["Add material"], groupForNew: ["Group for new files (remembered for this page)"],
+    pickHelp: ["Tick to change the group of several files at once"], pickGrpHelp: ["Click to tick every file in this group"],
+    pickAll: ["Tick all"], pickNone: ["Untick all"], pickedN: ["{n} ticked."], pickTip: ["Tick files (or click a group name) to put them in another group in one go."],
+    pickTo: ["Put in group"], pickSet: ["Move to group"], pickEmpty: ["Type or choose a group first."], pickDone: ["{n} files are now in {g}. Press \"Save changes\"."],
     uploadFiles: ["Upload files from this PC"],
     uploadNote: ["The files are added to this page's folder (they go into the Site folder with \"Download changes\"):"],
     uploadOffline: ["The Site folder is not open: the lines are added, but copy the files into this folder yourself:"],
@@ -136,7 +139,9 @@
     uploadDir: ["Upload a folder..."],
     dropHint: ["Drag files or whole folders from Explorer and drop them anywhere on this page. Files get a line each. A folder keeps all its folders and files and gets ONE line: students can browse it on the site."],
     dropCopying: ["Copying {n} of {t}:"], dropDone: ["Copied {n} files ({s} were already there). Press \"Save changes\"."],
-    dropFailed: ["{f} files could not be copied."], dropNoPage: ["Open a page in the left menu first, then drop the files on it."],
+    dropFailed: ["{f} files could not be copied."],
+    dropProbHead: ["Some files were not copied"], dropUnreadable: ["the browser could not read this file, often because the path is too long"],
+    dropProbHelp: ["The other files were copied. Usually the reason is a very long folder or file name. Make the names shorter, or copy these files into the page's folder in Explorer, then press F5. Dropping the same folder again only copies what is missing."], dropNoPage: ["Open a page in the left menu first, then drop the files on it."],
     siteBtn: ["Site settings"], siteMark: ["Short mark in the top left corner (1-4 letters)"],
     siteLangs: ["Languages"], siteLangsHelp: ["Write the language code, a space and its name, e.g. \"en English\" or \"de Deutsch\". Your own button label: \"de=DEU Deutsch\". With a second language, the site gets a language switch and every title gets a second box. Leave the second one empty for a site in one language."],
     siteLang1: ["Main language"], siteLang2: ["Second language (optional)"], siteTitle: ["Site title ({L1})"], siteTitleL2: ["Site title ({L2})"],
@@ -767,18 +772,20 @@
     });
   }
   // everything dropped: [{ file, rel: "Folder/sub/file.pdf" or "file.pdf" }]
+  // Files the browser cannot read (for example very long paths) come back as { rel, error }.
   async function droppedFiles(dt) {
     var out = [], entries = [];
     Array.prototype.forEach.call(dt.items || [], function (x) { var e = x.webkitGetAsEntry && x.webkitGetAsEntry(); if (e) entries.push(e); });
     if (!entries.length) { Array.prototype.forEach.call(dt.files || [], function (f) { out.push({ file: f, rel: f.name }); }); return out; }
     async function walk(entry, prefix) {
       if (entry.isFile) {
-        var f = await new Promise(function (res, rej) { entry.file(res, rej); });
-        out.push({ file: f, rel: prefix + f.name });
+        try { var f = await new Promise(function (res, rej) { entry.file(res, rej); }); out.push({ file: f, rel: prefix + f.name }); }
+        catch (e) { out.push({ rel: prefix + entry.name, error: t("dropUnreadable") + " (" + (e && (e.message || e.name) || e) + ")" }); }
       } else if (entry.isDirectory) {
         var reader = entry.createReader(), batch;
         do {
-          batch = await new Promise(function (res, rej) { reader.readEntries(res, rej); });
+          try { batch = await new Promise(function (res, rej) { reader.readEntries(res, rej); }); }
+          catch (e) { out.push({ rel: prefix + entry.name + "/", error: t("dropUnreadable") + " (" + (e && (e.message || e.name) || e) + ")" }); batch = []; }
           for (var i = 0; i < batch.length; i++) await walk(batch[i], prefix + entry.name + "/");
         } while (batch.length);
       }
@@ -787,34 +794,53 @@
     return out;
   }
   var SKIP_UP = /(^|\/)(\.[^\/]*|thumbs\.db|desktop\.ini|~\$[^\/]*)$/i;
+  // one try again after a short wait: a busy server share can refuse a single write
+  async function writeRetry(target, file) {
+    try { return await writeFile(target, file); }
+    catch (e) { await new Promise(function (r) { setTimeout(r, 1500); }); return writeFile(target, file); }
+  }
   // copy dropped/picked files into the page's folder. Loose files get a line each;
   // a folder gets ONE line ("Folder/") that students can browse on the site.
+  // A file that cannot be copied never stops the rest: all problems are listed at the end.
   async function dropInto(s, list) {
     list = list.filter(function (x) { return !SKIP_UP.test(x.rel); });
     if (!list.length) return;
-    var g = readGroup(), loose = [], dirs = {}, done = 0, skipped = 0, failed = 0;
-    list.forEach(function (x) { var i = x.rel.indexOf("/"); if (i < 0) loose.push(x); else dirs[x.rel.slice(0, i)] = 1; });
+    var g = readGroup(), loose = [], dirs = {}, okDirs = {}, done = 0, skipped = 0, problems = [], total = 0;
+    list.forEach(function (x) { var i = x.rel.indexOf("/"); if (i < 0) loose.push(x); else { dirs[x.rel.slice(0, i)] = 1; total++; } });
+    var n = 0;
     for (var i = 0; i < list.length; i++) {
       var x = list[i];
       if (x.rel.indexOf("/") < 0) continue;
+      n++;
+      var top = x.rel.slice(0, x.rel.indexOf("/"));
+      if (x.error) { problems.push(x.rel + ": " + x.error); continue; }
       var target = resolvePath(s.folder, x.rel);
-      if (await pathExists(target)) { skipped++; continue; }
-      if (done % 5 === 0) toast(t("dropCopying").replace("{n}", done + 1).replace("{t}", list.length - loose.length) + " " + x.rel);
-      try { await writeFile(target, x.file); done++; } catch (e) { failed++; }
+      if (await pathExists(target)) { skipped++; okDirs[top] = 1; continue; }
+      if (n === 1 || n % 5 === 0) toast(t("dropCopying").replace("{n}", n).replace("{t}", total) + " " + x.rel);
+      try { await writeRetry(target, x.file); done++; okDirs[top] = 1; }
+      catch (e) { problems.push(x.rel + ": " + (e && e.message || e)); }
     }
     for (var j = 0; j < loose.length; j++) {
-      var nm = await copyIn(s.folder, loose[j].file); if (!nm) continue;
-      var ni = newItem({ group: g, file: nm }); s.entries.push(ni); done++;
+      if (loose[j].error) { problems.push(loose[j].rel + ": " + loose[j].error); continue; }
+      try {
+        var nm = await copyIn(s.folder, loose[j].file); if (!nm) continue;
+        var ni = newItem({ group: g, file: nm }); s.entries.push(ni); done++;
+      } catch (e) { problems.push(loose[j].rel + ": " + (e && e.message || e)); }
     }
     Object.keys(dirs).forEach(function (d) {
+      if (!okDirs[d]) return;
       var f = d + "/";
       if (!s.entries.some(function (e) { return e.type === "item" && e.file === f; })) s.entries.push(newItem({ group: "Folders", file: f }));
     });
     exists = {};
-    await refreshFolder(s);
-    s.entries.forEach(function (e) { if (e.type === "item" && !e.link && loose.some(function (l) { return l.file.name === e.file; })) guessCompanions(s, e); });
+    try { await refreshFolder(s); } catch (e) {}
+    s.entries.forEach(function (e) { if (e.type === "item" && !e.link && loose.some(function (l) { return l.file && l.file.name === e.file; })) guessCompanions(s, e); });
     touch(); renderSide(); renderMain();
-    toast(t("dropDone").replace("{n}", done).replace("{s}", skipped) + (failed ? " " + t("dropFailed").replace("{f}", failed) : ""), !!failed);
+    var msg = t("dropDone").replace("{n}", done).replace("{s}", skipped);
+    if (!problems.length) { toast(msg); return; }
+    toast(msg + " " + t("dropFailed").replace("{f}", problems.length), true);
+    modal(t("dropProbHead"), "<p>" + esc(msg) + "</p><p class=\"ed-err\">" + esc(t("dropFailed").replace("{f}", problems.length)) + "</p><p>" + esc(t("dropProbHelp")) + "</p>" +
+      "<pre style=\"white-space:pre-wrap;font-size:12px;max-height:40vh;overflow:auto\">" + esc(problems.slice(0, 300).join("\n") + (problems.length > 300 ? "\n..." : "")) + "</pre>", [{ label: t("ok") }]);
   }
   var dragDepth = 0;
   function isFileDrag(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
@@ -927,8 +953,9 @@
   function itemRow(s, it, idx, count) {
     if (it.type === "note") return '<div class="ed-note"><code>' + esc(it.text) + '</code><span class="ed-acts"><button class="btn ghost sm" data-act="delItem" data-id="' + it.uid + '">' + t("del") + "</button></span></div>";
     var name = it.link ? (it.title || it.url) : base(it.file);
-    var h = '<div class="file ed-item' + (it.hidden ? " is-hidden" : "") + (it.instr ? " is-instr" : "") + (editing === it.uid ? " is-editing" : "") + '" draggable="true" data-drag="' + it.uid + '"><span class="ed-handle" title="' + esc(t("dragHelp")) + '">&#8942;&#8942;</span>' + ficon(it) +
-      '<span class="ed-main"><span class="ed-grp">' + esc(grpName(it)) + '</span><span class="file-name">' + esc(name) + "</span>" +
+    var h = '<div class="file ed-item' + (it.hidden ? " is-hidden" : "") + (it.instr ? " is-instr" : "") + (editing === it.uid ? " is-editing" : "") + (picked.has(it.uid) ? " is-picked" : "") + '" draggable="true" data-drag="' + it.uid + '"><span class="ed-handle" title="' + esc(t("dragHelp")) + '">&#8942;&#8942;</span>' +
+      '<input type="checkbox" class="ed-pick" data-pick="' + it.uid + '" title="' + esc(t("pickHelp")) + '"' + (picked.has(it.uid) ? " checked" : "") + ">" + ficon(it) +
+      '<span class="ed-main"><button type="button" class="ed-grp" data-act="pickGrp" data-g="' + esc(it.group) + '" title="' + esc(t("pickGrpHelp")) + '">' + esc(grpName(it)) + '</button><span class="file-name">' + esc(name) + "</span>" +
       (it.titleL2 ? '<span class="ed-l2">' + esc(it.titleL2) + "</span>" : "") +
       '<span class="ed-tags">' + (it.hidden ? '<span class="tag">' + t("hidden") + "</span>" : "") + (it.instr || s.instr || (parentOf(s) && parentOf(s).instr) ? '<span class="tag instr">' + t("instrTag") + "</span>" : "") +
       (it.l2File ? '<span class="tag l2t">' + t("l2Version") + "</span>" : "") +
@@ -979,6 +1006,24 @@
     folderFiles = files;
     var used = usedPaths();
     unlisted = files.filter(function (f) { return !used[resolvePath(s.folder, f).toLowerCase()]; });
+    // a folder copied in with Explorer that nothing uses yet: offer it as ONE folder line
+    if (SERVER) {
+      var pre = s.folder ? s.folder.toLowerCase() + "/" : "", tops = {}, usedTop = {};
+      baseFiles.forEach(function (v, k) {
+        if (pre && k.indexOf(pre) !== 0) return;
+        var r = v.path.slice(pre.length), i = r.indexOf("/");
+        if (i < 0) return;
+        var top = r.slice(0, i);
+        if (skip[top] || top.charAt(0) === "." || top.charAt(0) === "~" || skipDir(top)) return;
+        tops[top] = 1;
+        if (used[k]) usedTop[top] = 1;
+      });
+      Object.keys(tops).forEach(function (top) {
+        if (usedTop[top] || used[resolvePath(s.folder, top + "/").toLowerCase()]) return;
+        unlisted = unlisted.filter(function (f) { return f.indexOf(top + "/") !== 0; });
+        unlisted.unshift(top + "/");
+      });
+    }
     renderMain(true);
   }
 
@@ -1020,13 +1065,20 @@
     h += '<h2 class="group">' + t("materials") + "</h2>";
     if (!items.length) h += '<p class="ed-empty">' + t("noItems") + "</p>";
     else if (visible.some(function (e) { return e.hidden; })) h += '<p class="ed-hint">' + t("hiddenHelp") + "</p>";
+    if (pickedFor !== s.uid) { picked.clear(); pickedFor = s.uid; }
+    if (visible.length) {
+      var np = visible.filter(function (e) { return picked.has(e.uid); }).length;
+      h += '<div class="ed-sortbar"><button class="btn ghost sm" data-act="pickAll">' + (np === visible.length ? t("pickNone") : t("pickAll")) + "</button>" +
+        '<span class="ed-hint">' + (np ? t("pickedN").replace("{n}", np) : t("pickTip")) + "</span>" +
+        (np ? '<label class="fld"><span>' + t("pickTo") + '</span><input id="pickGroup" list="dlGroups" placeholder="' + esc(t("groupHint")) + '"></label><button class="btn sm" data-act="setGroup">' + t("pickSet") + "</button>" : "") + "</div>";
+    }
     h += '<div class="files">';
     items.forEach(function (it, i) { h += itemRow(s, it, i, items.length); });
     h += "</div>";
 
     // add panel
     h += '<div class="ed-add"><h2 class="group">' + t("addHead") + "</h2>" +
-      '<div class="ed-add-row"><label class="fld"><span>' + t("groupForNew") + '</span><input id="newGroup" list="dlGroups" value="' + esc(lastGroup) + '" placeholder="' + esc(t("groupHint")) + '"></label>' +
+      '<div class="ed-add-row"><label class="fld"><span>' + t("groupForNew") + '</span><input id="newGroup" list="dlGroups" value="' + esc(groupFor(s)) + '" placeholder="' + esc(t("groupHint")) + '"></label>' +
       '<button class="btn" data-act="uploadNew">' + t("uploadFiles") + "</button>" +
       (SERVER && root ? '<button class="btn" data-act="uploadDir">' + t("uploadDir") + "</button>" : "") +
       '<button class="btn ghost" data-act="addByName">' + t("addByName") + "</button>" +
@@ -1049,7 +1101,10 @@
     $m.scrollTop = scroll;
     if (!fromRefresh) { if (listedFor !== s.uid) { folderFiles = []; unlisted = []; } refreshFolder(s); checkExists(s); }
   }
-  var lastGroup = "Slides";
+  var lastGroup = "Files", picked = new Set(), pickedFor = null;
+  // the category for new files is remembered per page (it used to start as "Slides" everywhere)
+  function groupKey(s) { return "course-ed-group:" + (s && s.folder || ""); }
+  function groupFor(s) { try { return localStorage.getItem(groupKey(s)) || "Files"; } catch (e) { return "Files"; } }
 
   // ---------------------------------------------------------------- actions
   function newItem(over) {
@@ -1073,7 +1128,11 @@
       }
     }
   }
-  function readGroup() { var g = $("newGroup"); lastGroup = clean(g ? g.value : lastGroup) || "Files"; return lastGroup; }
+  function readGroup() {
+    var g = $("newGroup"); lastGroup = clean(g ? g.value : lastGroup) || "Files";
+    try { localStorage.setItem(groupKey(findSec(selected)), lastGroup); } catch (e) {}
+    return lastGroup;
+  }
 
   function readForm(form, target) {
     Array.prototype.forEach.call(form.querySelectorAll("[data-f]"), function (inp) {
@@ -1160,9 +1219,34 @@
         touch(); renderSide(); renderMain(); return;
       }
       case "addUnlisted": {
-        var ni2 = newItem({ group: readGroup(), file: el.getAttribute("data-f") });
-        guessCompanions(s, ni2);
+        var uf = el.getAttribute("data-f"), ni2 = newItem({ group: /\/$/.test(uf) ? "Folders" : readGroup(), file: uf });
+        if (!/\/$/.test(uf)) guessCompanions(s, ni2);
         s.entries.push(ni2); touch(); renderSide(); refreshFolder(s); renderMain(true); return;
+      }
+      case "pickAll": {
+        var vis = s.entries.filter(function (e) { return e.type === "item"; }), all = vis.every(function (e) { return picked.has(e.uid); });
+        vis.forEach(function (e) { if (all) picked.delete(e.uid); else picked.add(e.uid); });
+        renderMain(true); return;
+      }
+      case "pickGrp": {
+        var gg = el.getAttribute("data-g"), same = s.entries.filter(function (e) { return e.type === "item" && e.group === gg; });
+        var allp = same.every(function (e) { return picked.has(e.uid); });
+        same.forEach(function (e) { if (allp) picked.delete(e.uid); else picked.add(e.uid); });
+        renderMain(true); return;
+      }
+      case "setGroup": {
+        var ng = clean(($("pickGroup") || {}).value || "");
+        if (!ng) { toast(t("pickEmpty"), true); return; }
+        var ngL2 = "";
+        allSections().forEach(function (x) { x.entries.forEach(function (e) { if (e.type === "item" && e.group === ng && e.groupL2 && !ngL2) ngL2 = e.groupL2; }); });
+        var moved = 0;
+        s.entries.forEach(function (e) { if (e.type === "item" && picked.has(e.uid)) { e.group = ng; e.groupL2 = ngL2; moved++; } });
+        // keep each category together: the moved files go after the last file already in it
+        var keep = s.entries.filter(function (e) { return !(e.type === "item" && picked.has(e.uid)); }), mv = s.entries.filter(function (e) { return e.type === "item" && picked.has(e.uid); });
+        var at = -1; keep.forEach(function (e, i) { if (e.type === "item" && e.group === ng) at = i; });
+        s.entries = at < 0 ? keep.concat(mv) : keep.slice(0, at + 1).concat(mv, keep.slice(at + 1));
+        picked.clear(); touch(); renderSide(); renderMain(true);
+        toast(t("pickDone").replace("{n}", moved).replace("{g}", ng)); return;
       }
       case "addByName": { var ni3 = newItem({ group: readGroup(), isNew: true }); s.entries.push(ni3); editing = ni3.uid; renderMain(true); focusForm(); return; }
       case "addLink": { var ni4 = newItem({ group: readGroup() === "Slides" ? "Online" : lastGroup, link: true, isNew: true }); s.entries.push(ni4); editing = ni4.uid; renderMain(true); focusForm(); return; }
@@ -1397,6 +1481,10 @@
     $("main").innerHTML = h;
   }
   function langPart(v, i) { return (String(v || "").split("|")[i] || "").trim(); }
+  document.addEventListener("change", function (e) {
+    var pk = e.target.getAttribute && e.target.getAttribute("data-pick");
+    if (pk) { if (e.target.checked) picked.add(pk); else picked.delete(pk); renderMain(true); return; }
+  });
   document.addEventListener("change", function (e) {
     var slot = e.target.getAttribute && e.target.getAttribute("data-lang-slot"); if (slot == null || !model) return;
     var st = model.site = model.site || {}, a = [langPart(st.languages, 0) || "en English", langPart(st.languages, 1)];

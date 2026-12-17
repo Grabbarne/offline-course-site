@@ -174,9 +174,10 @@ def folder_index_text(site: Path, list_text: str) -> str:
             continue
         files = []
         if base.is_dir():
-            for d, dirs, fs in os.walk(base):
+            lb = LP(base)
+            for d, dirs, fs in os.walk(lb):
                 dirs[:] = sorted(x for x in dirs if not x.startswith("."))
-                rel = Path(d).relative_to(base).as_posix()
+                rel = Path(d).relative_to(lb).as_posix()
                 for f in sorted(fs):
                     if f.startswith(".") or f.startswith("~$") or f.lower() in INDEX_SKIP:
                         continue
@@ -371,9 +372,10 @@ def inside(root: Path, rel: str) -> Path:
 
 def list_files(root: Path) -> list:
     out = []
-    for d, dirs, files in os.walk(root):
+    lr = LP(root)
+    for d, dirs, files in os.walk(lr):
         dirs[:] = [x for x in dirs if not x.startswith(".")]
-        rel = Path(d).relative_to(root).as_posix()
+        rel = Path(d).relative_to(lr).as_posix()
         for f in files:
             if f.startswith("."):
                 continue
@@ -384,6 +386,18 @@ def list_files(root: Path) -> list:
                 continue
             out.append([f if rel == "." else rel + "/" + f, st.st_size])
     return out
+
+
+def LP(p) -> Path:
+    """On Windows, a path that also works past 260 characters (\\\\?\\ form). Elsewhere unchanged."""
+    if os.name != "nt":
+        return Path(p)
+    s = os.path.abspath(str(p))
+    if s.startswith("\\\\?\\"):
+        return Path(s)
+    if s.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + s[2:])
+    return Path("\\\\?\\" + s)
 
 
 def _norm(p: str) -> str:
@@ -398,8 +412,9 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
     ex_d = [_norm(x) + "/" for x in exclude_dirs if _norm(x)]
     copied, same, errors, sent = 0, 0, [], []
     dst.mkdir(parents=True, exist_ok=True)
-    for d, dirs, files in os.walk(src):
-        rel = Path(d).relative_to(src)
+    ls, ld = LP(src), LP(dst)
+    for d, dirs, files in os.walk(ls):
+        rel = Path(d).relative_to(ls)
         relp = rel.as_posix()
         dirs[:] = [x for x in dirs if not x.startswith(".") and (relp + "/" + x if relp != "." else x) not in SKIP_PUBLISH]
         for f in files:
@@ -413,7 +428,7 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
                 continue
             if student_list is not None and low == "site/course-list.js":
                 continue
-            a, b = Path(d) / f, dst / rel / f
+            a, b = Path(d) / f, ld / rel / f
             try:
                 b.parent.mkdir(parents=True, exist_ok=True)
                 sa = a.stat()
@@ -482,6 +497,7 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
 def import_folder(src: Path, dst: Path) -> dict:
     """Copy files from another course site folder (or any folder) that are not in dst yet."""
     copied, skipped, errors = 0, 0, []
+    src, dst = LP(src), LP(dst)
     for d, dirs, files in os.walk(src):
         rel = Path(d).relative_to(src)
         relp = rel.as_posix()
@@ -664,22 +680,38 @@ class Handler(BaseHTTPRequestHandler):
             p = inside(root, parse_qs(u.query).get("path", [""])[0])
         except PermissionError:
             return self.err(403, "bad path")
-        data = self.body()
+        tmp = None
+        size = 0
         try:
-            p.parent.mkdir(parents=True, exist_ok=True)
-            fd, tmp = tempfile.mkstemp(prefix=".~edit-", dir=str(p.parent))
+            lp = LP(p)
+            lp.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(prefix=".~up-", dir=str(lp.parent))
+            left = int(self.headers.get("Content-Length") or 0)
             with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(tmp, p)
-        except OSError as e:
-            try:
-                os.unlink(tmp)
-            except Exception:
-                pass
-            return self.err(500, f"Could not write {p}: {e.strerror or e}")
+                while left > 0:
+                    chunk = self.rfile.read(min(left, 1 << 20))
+                    if not chunk:
+                        raise OSError("the upload stopped before the end")
+                    f.write(chunk)
+                    left -= len(chunk)
+                    size += len(chunk)
+            os.replace(tmp, lp)
+            tmp = None
+        except Exception as e:   # noqa: BLE001 - every problem goes back to the editor as text
+            if tmp:
+                try:
+                    os.unlink(tmp)
+                except Exception:
+                    pass
+            why = getattr(e, "strerror", None) or str(e) or type(e).__name__
+            if os.name == "nt" and len(str(p)) >= 250:
+                why += " (the path is " + str(len(str(p))) + " characters long)"
+            print("  Could not save " + str(p) + ": " + why)
+            self.close_connection = True
+            return self.err(500, "Could not save " + p.name + ": " + why)
         if _norm(str(p.relative_to(root))) == "site/course-list.js":
             write_folder_index(root)
-        return self.js({"ok": True, "size": len(data)})
+        return self.js({"ok": True, "size": size})
 
     def do_POST(self):
         u = urlparse(self.path)
