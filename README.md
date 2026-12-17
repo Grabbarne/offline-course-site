@@ -72,8 +72,8 @@ See [docs/HOW TO MAKE INTERACTIVE PAGES.md](docs/HOW%20TO%20MAKE%20INTERACTIVE%2
 
 ## Making a release
 
-See [docs/RELEASING.md](docs/RELEASING.md). In short: change `engine/VERSION`, push a tag
-`v<version>`, and GitHub builds both zips (with Python for Windows) and attaches them to a release.
+See [docs/RELEASING.md](docs/RELEASING.md). In short: change `engine/VERSION`, publish a GitHub release
+with tag `v<version>`, and GitHub builds both zips (with Python for Windows) and attaches them to it.
 
 ## Requirements
 
