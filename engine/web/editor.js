@@ -80,6 +80,15 @@
     addHead: ["Add material"], groupForNew: ["Group for new files (remembered for this page)"],
     pickHelp: ["Tick to change the group of several files at once"], pickGrpHelp: ["Click to tick every file in this group"],
     pickAll: ["Tick all"], pickNone: ["Untick all"], pickedN: ["{n} ticked."], pickTip: ["Tick files (or click a group name) to put them in another group in one go."],
+    pickRemove: ["Remove ticked from the list"], pickRemoveQ: ["Take {n} ticked lines off this page? The files themselves stay in the folder."],
+    pickRemoved: ["{n} lines removed (the files are still in the folder). Press \"Save changes\"."],
+    pickFold: ["Show as folders"], pickFoldNone: ["None of the ticked files is inside a sub-folder."],
+    pickFolded: ["{n} file lines became {d} folder lines. Press \"Save changes\"."],
+    pickIntoDir: ["Move into a folder..."], dirName: ["Folder name"], dirExists: ["a file with that name is already in the folder"],
+    pickIntoHelp: ["The ticked files are moved into this folder (it is made if it is not there yet). On the site the folder is one line that students can open and browse."],
+    pickIntoDone: ["{n} files moved into {d}."],
+    newDir: ["New folder..."], newDirHelp: ["Makes an empty folder in this page's folder and adds it as one line. Then drop files on the page, or tick files and use \"Move into a folder...\"."],
+    newDirDone: ["Folder {d} made. Press \"Save changes\"."],
     pickTo: ["Put in group"], pickSet: ["Move to group"], pickEmpty: ["Type or choose a group first."], pickDone: ["{n} files are now in {g}. Press \"Save changes\"."],
     uploadFiles: ["Upload files from this PC"],
     uploadNote: ["The files are added to this page's folder (they go into the Site folder with \"Download changes\"):"],
@@ -615,7 +624,7 @@
     pathExists = async function (path) {
       var k = keyOf(path);
       if (baseFiles.has(k)) return true;
-      if (/\/$/.test(path)) { for (var key of baseFiles.keys()) if (key.indexOf(k + "/") === 0) return true; }
+      if (/\/$/.test(path)) { if (allDirs.has(k)) return true; for (var key of baseFiles.keys()) if (key.indexOf(k + "/") === 0) return true; }
       return false;
     };
     dirAt = async function (path, create) { if (create) await api("POST", "/api/mkdir", JSON.stringify({ path: norm(path) })); return true; };
@@ -625,6 +634,7 @@
       try {
         var j = await (await api("GET", "/api/list")).json(), m = new Map();
         j.files.forEach(function (f) { m.set(f[0].toLowerCase(), { path: f[0], size: f[1] }); });
+        allDirs = new Set((j.dirs || []).map(function (d) { return d.toLowerCase(); }));
         baseFiles = m; root = true; exists = {}; rootName = j.site;
         var text = await readText("site/course-list.js");
         if (!(dirty && model)) { loadedText = text; loadModel(innerOf(text)); } else loadedText = loadedText || text;
@@ -1016,7 +1026,6 @@
         var top = r.slice(0, i);
         if (skip[top] || top.charAt(0) === "." || top.charAt(0) === "~" || skipDir(top)) return;
         tops[top] = 1;
-        if (used[k]) usedTop[top] = 1;
       });
       Object.keys(tops).forEach(function (top) {
         if (usedTop[top] || used[resolvePath(s.folder, top + "/").toLowerCase()]) return;
@@ -1070,7 +1079,10 @@
       var np = visible.filter(function (e) { return picked.has(e.uid); }).length;
       h += '<div class="ed-sortbar"><button class="btn ghost sm" data-act="pickAll">' + (np === visible.length ? t("pickNone") : t("pickAll")) + "</button>" +
         '<span class="ed-hint">' + (np ? t("pickedN").replace("{n}", np) : t("pickTip")) + "</span>" +
-        (np ? '<label class="fld"><span>' + t("pickTo") + '</span><input id="pickGroup" list="dlGroups" placeholder="' + esc(t("groupHint")) + '"></label><button class="btn sm" data-act="setGroup">' + t("pickSet") + "</button>" : "") + "</div>";
+        (np ? '<label class="fld"><span>' + t("pickTo") + '</span><input id="pickGroup" list="dlGroups" placeholder="' + esc(t("groupHint")) + '"></label><button class="btn sm" data-act="setGroup">' + t("pickSet") + "</button>" +
+          (SERVER && root ? '<button class="btn ghost sm" data-act="pickIntoDir">' + t("pickIntoDir") + "</button>" : "") +
+          '<button class="btn ghost sm" data-act="pickFold">' + t("pickFold") + "</button>" +
+          '<button class="btn ghost sm danger" data-act="pickRemove">' + t("pickRemove") + "</button>" : "") + "</div>";
     }
     h += '<div class="files">';
     items.forEach(function (it, i) { h += itemRow(s, it, i, items.length); });
@@ -1081,6 +1093,7 @@
       '<div class="ed-add-row"><label class="fld"><span>' + t("groupForNew") + '</span><input id="newGroup" list="dlGroups" value="' + esc(groupFor(s)) + '" placeholder="' + esc(t("groupHint")) + '"></label>' +
       '<button class="btn" data-act="uploadNew">' + t("uploadFiles") + "</button>" +
       (SERVER && root ? '<button class="btn" data-act="uploadDir">' + t("uploadDir") + "</button>" : "") +
+      (SERVER && root ? '<button class="btn ghost" data-act="newDir">' + t("newDir") + "</button>" : "") +
       '<button class="btn ghost" data-act="addByName">' + t("addByName") + "</button>" +
       '<button class="btn ghost" data-act="addLink">' + t("addLink") + "</button>" +
       (SERVER && root ? '<button class="btn ghost" data-act="newPage">' + t("npBtn") + "</button>" : "") + "</div>" +
@@ -1101,7 +1114,21 @@
     $m.scrollTop = scroll;
     if (!fromRefresh) { if (listedFor !== s.uid) { folderFiles = []; unlisted = []; } refreshFolder(s); checkExists(s); }
   }
-  var lastGroup = "Files", picked = new Set(), pickedFor = null;
+  var lastGroup = "Files", picked = new Set(), pickedFor = null, allDirs = new Set();
+  // files inside sub-folders become ONE folder line per first sub-folder ("Manuals/"), unless
+  // isUsed says some file of that sub-folder is already on the site as its own line
+  function collapseToFolders(files, isUsed) {
+    var out = [], seen = {};
+    files.forEach(function (f) {
+      var i = f.indexOf("/");
+      if (i < 0) { out.push(f); return; }
+      var top = f.slice(0, i);
+      if (skipDir(top) || (isUsed && isUsed(top))) { out.push(f); return; }
+      if (!seen[top.toLowerCase()]) { seen[top.toLowerCase()] = 1; out.push(top + "/"); }
+    });
+    var nat = function (a, b) { return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" }); };
+    return out.filter(function (f) { return !/\/$/.test(f); }).sort(nat).concat(out.filter(function (f) { return /\/$/.test(f); }).sort(nat));
+  }
   // the category for new files is remembered per page (it used to start as "Slides" everywhere)
   function groupKey(s) { return "course-ed-group:" + (s && s.folder || ""); }
   function groupFor(s) { try { return localStorage.getItem(groupKey(s)) || "Files"; } catch (e) { return "Files"; } }
@@ -1234,6 +1261,82 @@
         same.forEach(function (e) { if (allp) picked.delete(e.uid); else picked.add(e.uid); });
         renderMain(true); return;
       }
+      case "pickRemove": {
+        var nr = s.entries.filter(function (e) { return e.type === "item" && picked.has(e.uid); }).length;
+        var cr = await modal(t("pickRemove"), "<p>" + esc(t("pickRemoveQ").replace("{n}", nr)) + "</p>", [{ label: t("pickRemove"), danger: true }, { label: t("cancel"), ghost: true }]);
+        if (cr.i !== 0) return;
+        s.entries = s.entries.filter(function (e) { return !(e.type === "item" && picked.has(e.uid)); });
+        picked.clear(); touch(); renderSide(); refreshFolder(s); renderMain(true);
+        toast(t("pickRemoved").replace("{n}", nr)); return;
+      }
+      case "pickFold": {
+        // lines of files in sub-folders -> one folder line per sub-folder (files stay where they are)
+        var byTop = {}, firstAt = {}, out = [], nf = 0;
+        s.entries.forEach(function (e, i) {
+          if (!(e.type === "item" && picked.has(e.uid) && !e.link)) return;
+          var f = e.file.replace(/^\/+/, ""), j = f.indexOf("/");
+          if (j < 0 || /\/$/.test(f)) return;
+          var top = f.slice(0, j); byTop[top] = (byTop[top] || 0) + 1; nf++;
+          if (!(top in firstAt)) firstAt[top] = e.uid;
+        });
+        if (!nf) { toast(t("pickFoldNone"), true); return; }
+        s.entries.forEach(function (e) {
+          if (e.type === "item" && picked.has(e.uid) && !e.link) {
+            var f = e.file.replace(/^\/+/, ""), j = f.indexOf("/");
+            if (j >= 0 && !/\/$/.test(f)) {
+              var top = f.slice(0, j);
+              if (firstAt[top] === e.uid && !s.entries.some(function (o) { return o.type === "item" && o.file === top + "/"; })) out.push(newItem({ group: "Folders", file: top + "/" }));
+              return;
+            }
+          }
+          out.push(e);
+        });
+        s.entries = out; picked.clear(); exists = {}; touch(); renderSide(); refreshFolder(s); renderMain();
+        toast(t("pickFolded").replace("{n}", nf).replace("{d}", Object.keys(byTop).length)); return;
+      }
+      case "pickIntoDir": {
+        var rd = await modal(t("pickIntoDir"), '<label class="fld"><span>' + t("dirName") + '</span><input name="d" value="' + esc(readGroup() === "Files" ? "" : lastGroup) + '"></label><p class="ed-hint">' + esc(t("pickIntoHelp")) + "</p>", [{ label: t("ok") }, { label: t("cancel"), ghost: true }]);
+        if (rd.i !== 0) return;
+        var dn = clean(rd.values.d || "").replace(/[\\\/:*?"<>|]+/g, " ").trim();
+        if (!dn) return;
+        var dirPath = resolvePath(s.folder, dn), moved2 = 0, fails = [];
+        await api("POST", "/api/mkdir", JSON.stringify({ path: dirPath }));
+        var mv2 = s.entries.filter(function (e) { return e.type === "item" && picked.has(e.uid) && !e.link; });
+        for (var mi = 0; mi < mv2.length; mi++) {
+          var e2 = mv2[mi], files2 = [e2.file, e2.original, e2.l2File, e2.l2Original].filter(Boolean);
+          try {
+            for (var fi = 0; fi < files2.length; fi++) {
+              var from = resolvePath(s.folder, files2[fi]);
+              if (/\/$/.test(from)) from = from.replace(/\/+$/, "");
+              await api("POST", "/api/move", JSON.stringify({ from: from, to: dirPath + "/" + base(files2[fi]) }));
+            }
+            moved2++;
+          } catch (er) { fails.push(base(e2.file) + ": " + (er.code === "exists" ? t("dirExists") : (er.message || er))); picked.delete(e2.uid); }
+        }
+        // the moved files are now inside the folder: one folder line instead of their lines
+        var put = false, out2 = [];
+        s.entries.forEach(function (e) {
+          if (e.type === "item" && picked.has(e.uid)) { if (!put && !s.entries.some(function (o) { return o.type === "item" && o.file === dn + "/"; })) out2.push(newItem({ group: "Folders", file: dn + "/" })); put = true; return; }
+          out2.push(e);
+        });
+        if (!put && !s.entries.some(function (o) { return o.type === "item" && o.file === dn + "/"; })) out2.push(newItem({ group: "Folders", file: dn + "/" }));
+        s.entries = out2; picked.clear();
+        await refreshList(); touch(); await save(); renderSide(); refreshFolder(s); renderMain();
+        if (fails.length) modal(t("pickIntoDir"), "<p>" + esc(t("pickIntoDone").replace("{n}", moved2).replace("{d}", dn)) + '</p><pre style="white-space:pre-wrap;font-size:12px;max-height:40vh;overflow:auto">' + esc(fails.join("\n")) + "</pre>", [{ label: t("ok") }]);
+        else toast(t("pickIntoDone").replace("{n}", moved2).replace("{d}", dn));
+        return;
+      }
+      case "newDir": {
+        var rn = await modal(t("newDir"), '<label class="fld"><span>' + t("dirName") + '</span><input name="d"></label><p class="ed-hint">' + esc(t("newDirHelp")) + "</p>", [{ label: t("ok") }, { label: t("cancel"), ghost: true }]);
+        if (rn.i !== 0) return;
+        var nd = clean(rn.values.d || "").replace(/[\\\/:*?"<>|]+/g, " ").trim();
+        if (!nd) return;
+        await api("POST", "/api/mkdir", JSON.stringify({ path: resolvePath(s.folder, nd) }));
+        allDirs.add(resolvePath(s.folder, nd).toLowerCase());
+        if (!s.entries.some(function (o) { return o.type === "item" && o.file === nd + "/"; })) s.entries.push(newItem({ group: "Folders", file: nd + "/" }));
+        exists = {}; touch(); renderSide(); renderMain();
+        toast(t("newDirDone").replace("{d}", nd)); return;
+      }
       case "setGroup": {
         var ng = clean(($("pickGroup") || {}).value || "");
         if (!ng) { toast(t("pickEmpty"), true); return; }
@@ -1311,6 +1414,7 @@
     if (!SERVER) return;
     var j = await (await api("GET", "/api/list")).json(), m = new Map();
     j.files.forEach(function (f) { m.set(f[0].toLowerCase(), { path: f[0], size: f[1] }); });
+    allDirs = new Set((j.dirs || []).map(function (d) { return d.toLowerCase(); }));
     baseFiles = m; exists = {};
   }
   async function moveOnDisk(from, to) {
@@ -1501,6 +1605,7 @@
   // ---------------------------------------------------------------- find files on disk that are not on the site
   var ff = null;
   function guessGroup(f) {
+    if (/\/$/.test(f)) return "Folders";
     var e = ext(f);
     if (/^html?$/.test(e)) return "Lesson";
     if (/^(mp4|webm)$/.test(e)) return "Video";
@@ -1520,7 +1625,19 @@
       var owner = null;
       secs.forEach(function (x) { var p = x.folder.toLowerCase() + "/"; if (f.toLowerCase().indexOf(p) === 0 && (!owner || x.folder.length > owner.folder.length)) owner = x; });
       if (owner) (bySec[owner.uid] = bySec[owner.uid] || []).push(f.slice(owner.folder.length + 1));
-      else { var top = f.split("/").slice(0, f.split("/").length - 1).join("/"); (loose[top] = loose[top] || []).push(f); }
+      else {
+        var sg = f.split("/"), top = sg.slice(0, sg.length - 1).join("/");
+        for (var i = 1; i < sg.length; i++) {
+          var pre = sg.slice(0, i).join("/").toLowerCase();
+          if (!secs.some(function (x) { var xf = x.folder.toLowerCase(); return xf === pre || xf.indexOf(pre + "/") === 0; })) { top = sg.slice(0, i).join("/"); break; }
+        }
+        (loose[top] = loose[top] || []).push(f);
+      }
+    });
+    // a sub-folder of a page is offered as ONE folder line, not as every file in it
+    Object.keys(bySec).forEach(function (k) {
+      var x = findSec(k);
+      bySec[k] = collapseToFolders(bySec[k]);
     });
     var hidden = [];
     allSections().forEach(function (x) { x.entries.forEach(function (y) { if (y.type === "item" && y.hidden && !y.link && baseFiles.has(resolvePath(x.folder, y.file).toLowerCase())) hidden.push({ s: x, it: y }); }); });
@@ -1597,7 +1714,7 @@
     var name = folder.split("/").pop();
     var x = { uid: uid(), kind: "section", title: name, heading: "", headingL2: "", folder: folder, l2: "", about: "", aboutL2: "", hours: "", color: "", icon: "", instr: false, entries: [], subs: [] };
     model.sections.push(x);
-    addFilesTo(x, ff.loose[folder].map(function (f) { return f.slice(folder.length + 1); }));
+    addFilesTo(x, collapseToFolders(ff.loose[folder].map(function (f) { return f.slice(folder.length + 1); })));
     dirty = true; await save(); renderSide(); await renderFind(false);
   }
   async function ffImport() {

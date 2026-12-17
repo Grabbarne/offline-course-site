@@ -370,6 +370,18 @@ def inside(root: Path, rel: str) -> Path:
     return p
 
 
+def list_dirs(root: Path) -> list:
+    """Every folder (also empty ones, so a folder just made in the editor is not shown as missing)."""
+    out = []
+    lr = LP(root)
+    for d, dirs, files in os.walk(lr):
+        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        rel = Path(d).relative_to(lr).as_posix()
+        if rel != ".":
+            out.append(rel)
+    return out
+
+
 def list_files(root: Path) -> list:
     out = []
     lr = LP(root)
@@ -621,7 +633,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not root:
                     return self.err(409, "site folder not set")
                 write_folder_index(root)   # files added to a folder in Explorer show up on the site
-                return self.js({"site": str(root), "files": list_files(root)})
+                return self.js({"site": str(root), "files": list_files(root), "dirs": list_dirs(root)})
             if path == "/api/file":
                 if not root:
                     return self.err(409, "site folder not set")
