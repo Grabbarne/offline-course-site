@@ -1,0 +1,15 @@
+body.pe-open .sidebar { display: none; }
+body.pe-open .ed-layout { grid-template-columns: 1fr !important; }
+.pe-wrap { display: flex; flex-direction: column; height: calc(100vh - 140px); min-height: 420px; }
+.pe-bar, .pe-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 0; }
+.pe-name { font-size: 15px; }
+.pe-views { margin-left: auto; font-size: 13px; color: var(--ink-2); display: flex; gap: 4px; align-items: center; }
+.pe-views button { font: inherit; font-size: 12px; font-weight: 700; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 6px; padding: 4px 8px; cursor: pointer; }
+.pe-views button.on { background: var(--teal); border-color: var(--teal); color: #fff; }
+.pe-tools { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); min-height: 44px; }
+.pe-tools select { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--teal); border-radius: 7px; background: var(--panel); color: var(--teal); font-weight: 600; }
+.pe-sp { flex: 1; }
+.pe-none { color: var(--ink-3); font-size: 13px; }
+.pe-help { font-size: 12.5px; color: var(--ink-2); margin: 6px 0; }
+.pe-help.warn { background: #fff4e5; border: 1px solid #f0c48a; border-radius: 8px; padding: 7px 10px; color: #7a4a10; }
+.pe-frame { flex: 1; width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; }

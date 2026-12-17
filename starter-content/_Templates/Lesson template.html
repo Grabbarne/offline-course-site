@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="L1">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lesson title</title>
+<!--
+  LESSON TEMPLATE
+
+  The easy way: in the Course editor, open a page and press "+ New interactive page".
+  The editor copies this file, fills in the languages of your site and opens it
+  in the visual page editor. This file itself is never shown to students.
+
+  By hand:
+  1. Copy this file into a page folder, e.g. 02 Modules\01 First module\
+     (two folders down; for other depths fix the ../../site/ paths).
+  2. Rename it, e.g. "My lesson.html".
+  3. Open it in Notepad (or Notepad++ / VS Code). Use Replace:
+        lang="L1"  ->  lang="en"   (your main language code)
+        lang="L2"  ->  lang="de"   (your second language code)
+     With only ONE language: delete every element marked lang="L2" and
+     remove the  lang="L1"  marks.
+  4. Replace the example text. Delete any blocks you don't need.
+  5. Add it to the site: Course editor > the page > "+ Add file".
+
+  TWO LANGUAGES
+  Write every text twice: once marked with the main language, once with the
+  second language. The site shows only the language chosen with the switch.
+    Whole paragraph:   <p lang="en">Text.</p>
+                       <p lang="de">Text.</p>
+    Inside one line:   <h2><span lang="en">Heading</span><span lang="de">Überschrift</span></h2>
+    Whole list:        <ul lang="en">...</ul>  then  <ul lang="de">...</ul>
+  Text without a lang mark (numbers, names) shows in both languages.
+
+  BUILDING BLOCKS (all optional; the look comes from ../../site/lesson.css,
+  the behaviour from ../../site/lesson.js)
+    <p class="kicker">   small line above the title
+    <p class="lead">     larger intro text
+    <div class="goals">  learning goals box
+    <div class="tip"> <div class="warn"> <div class="safety"> <div class="note">  boxes
+    <details><summary>   fold-out question
+    <div class="diagram"> clickable drawing (see below)
+    <ol class="quiz">    quiz, right answer marked class="right"
+-->
+<link rel="stylesheet" href="../../site/lesson.css">
+<script src="../../site/a11y.js"></script>
+</head>
+<body>
+<main class="page">
+
+<p class="kicker"><span lang="L1">Module 00 · Module name · Lesson</span><span lang="L2">[L2] Module 00 · Module name · Lesson</span></p>
+<h1><span lang="L1">Lesson title</span><span lang="L2">[L2] Lesson title</span></h1>
+<p class="lead" lang="L1">One or two sentences on what this lesson is about and why it matters.</p>
+<p class="lead" lang="L2">[L2] One or two sentences on what this lesson is about and why it matters.</p>
+
+<!-- Learning goals -->
+<div class="goals">
+  <strong><span lang="L1">After this lesson you can</span><span lang="L2">[L2] After this lesson you can</span></strong>
+  <ul lang="L1">
+    <li>First goal.</li>
+    <li>Second goal.</li>
+  </ul>
+  <ul lang="L2">
+    <li>[L2] First goal.</li>
+    <li>[L2] Second goal.</li>
+  </ul>
+</div>
+
+<h2><span lang="L1">A heading</span><span lang="L2">[L2] A heading</span></h2>
+<p lang="L1">Normal text. Keep paragraphs short.</p>
+<p lang="L2">[L2] Normal text. Keep paragraphs short.</p>
+
+<!-- Boxes: tip, warn, safety, note -->
+<div class="tip"><p lang="L1">A useful tip.</p><p lang="L2">[L2] A useful tip.</p></div>
+<div class="warn"><p lang="L1">Something that often goes wrong.</p><p lang="L2">[L2] Something that often goes wrong.</p></div>
+<div class="safety"><p lang="L1">A safety rule.</p><p lang="L2">[L2] A safety rule.</p></div>
+
+<!-- A picture: put the image in the same folder and write its name -->
+<!-- <figure><img src="my picture.jpg" alt="What the picture shows"><figcaption>Caption</figcaption></figure> -->
+
+<!-- Fold-out explanation: click to open -->
+<details>
+  <summary><span lang="L1">A question learners often ask</span><span lang="L2">[L2] A question learners often ask</span></summary>
+  <p lang="L1">The answer.</p>
+  <p lang="L2">[L2] The answer.</p>
+</details>
+
+<!-- Clickable diagram: draw shapes in the svg, give each part data-part="name",
+     and add a matching <div data-for="name"> with the explanation.
+     Buttons for each part are made automatically. -->
+<div class="diagram">
+  <svg viewBox="0 0 400 200">
+    <g data-part="box"><rect x="40" y="50" width="120" height="100" rx="8" fill="#e3f1f3" stroke="#217a8a" stroke-width="2"/></g>
+    <g data-part="circle"><circle cx="280" cy="100" r="50" fill="#fdeee3" stroke="#e8742a" stroke-width="2"/></g>
+    <g lang="L1"><text class="svg-label" x="70" y="104">Part A</text><text class="svg-label" x="258" y="104">Part B</text></g>
+    <g lang="L2"><text class="svg-label" x="64" y="104">[L2] A</text><text class="svg-label" x="252" y="104">[L2] B</text></g>
+  </svg>
+  <div class="parts">
+    <p class="start"><span lang="L1">Click a part of the drawing.</span><span lang="L2">[L2] Click a part of the drawing.</span></p>
+    <div data-for="box"><h4><span lang="L1">Part A</span><span lang="L2">[L2] Part A</span></h4><p lang="L1">What part A does.</p><p lang="L2">[L2] What part A does.</p></div>
+    <div data-for="circle"><h4><span lang="L1">Part B</span><span lang="L2">[L2] Part B</span></h4><p lang="L1">What part B does.</p><p lang="L2">[L2] What part B does.</p></div>
+  </div>
+</div>
+
+<!-- Quiz: mark the right answer with class="right". The "why" text shows after answering. -->
+<h2><span lang="L1">Check yourself</span><span lang="L2">[L2] Check yourself</span></h2>
+<ol class="quiz">
+  <li>
+    <p><span lang="L1">The question?</span><span lang="L2">[L2] The question?</span></p>
+    <ul>
+      <li><span lang="L1">A wrong answer</span><span lang="L2">[L2] A wrong answer</span></li>
+      <li class="right"><span lang="L1">The right answer</span><span lang="L2">[L2] The right answer</span></li>
+      <li><span lang="L1">Another wrong answer</span><span lang="L2">[L2] Another wrong answer</span></li>
+    </ul>
+    <p class="why"><span lang="L1">Why the right answer is right.</span><span lang="L2">[L2] Why the right answer is right.</span></p>
+  </li>
+</ol>
+
+</main>
+<script src="../../site/lesson.js"></script>
+</body>
+</html>

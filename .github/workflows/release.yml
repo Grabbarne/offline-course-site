@@ -1,0 +1,45 @@
+name: Build release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check the version matches the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          v="$(cat engine/VERSION | tr -d '[:space:]')"
+          if [ "v$v" != "${GITHUB_REF_NAME}" ]; then
+            echo "engine/VERSION is $v but the tag is ${GITHUB_REF_NAME}"; exit 1
+          fi
+
+      - name: Build the zips (with Python for Windows)
+        run: python3 tools/build_release.py --with-python
+
+      - name: Upload as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: course-site-release
+          path: dist/*.zip
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/*.zip \
+            --title "Course Site ${GITHUB_REF_NAME#v}" \
+            --notes "Course Site ${GITHUB_REF_NAME#v}. New course: download 'Course Site ${GITHUB_REF_NAME#v}.zip'. Existing course: download the 'update' zip and use Update... in the editor."

@@ -1,0 +1,112 @@
+/* Shared look for lessons, calculators and challenge pages.
+   Pages link it with a relative path, e.g. ../../site/lesson.css */
+:root {
+  --ink: #1f2a30; --ink-2: #55636b; --ink-3: #8a979e; --line: #e2e7ea;
+  --bg: #ffffff; --soft: #f5f7f8; --navy: #263238;
+  --teal: #217a8a; --teal-soft: #e3f1f3; --orange: #e8742a; --orange-soft: #fdeee3;
+  --green: #2a8a4f; --green-soft: #e4f4ea; --red: #c8432f; --red-soft: #fbe9e6;
+  --font: "Segoe UI", "Helvetica Neue", Arial, "Liberation Sans", sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; font-family: var(--font); color: var(--ink); font-size: 16px; line-height: 1.55; background: var(--bg); }
+.page { max-width: 920px; margin: 0 auto; padding: 32px 28px 80px; }
+.kicker { font-size: 12px; font-weight: 700; letter-spacing: .7px; text-transform: uppercase; color: var(--teal); margin: 0 0 4px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 21px; margin: 38px 0 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+h3 { font-size: 17px; margin: 22px 0 6px; }
+p { margin: 0 0 12px; }
+.lead { font-size: 18px; color: var(--ink-2); margin-bottom: 18px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin: 3px 0; }
+code, kbd { background: var(--soft); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; font-size: .92em; }
+a { color: var(--teal); }
+img { max-width: 100%; }
+table { border-collapse: collapse; width: 100%; margin: 8px 0 16px; font-size: 15px; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .5px; color: var(--ink-2); background: var(--soft); }
+
+/* goals box */
+.goals { background: var(--teal-soft); border-radius: 10px; padding: 14px 18px; margin: 16px 0 8px; }
+.goals strong { display: block; margin-bottom: 4px; }
+.goals ul { margin: 0; }
+
+/* callouts */
+.tip, .warn, .safety, .note { border-radius: 10px; padding: 12px 16px 12px 16px; margin: 14px 0; border-left: 5px solid; }
+.tip { background: var(--teal-soft); border-color: var(--teal); }
+.warn { background: var(--orange-soft); border-color: var(--orange); }
+.safety { background: var(--red-soft); border-color: var(--red); }
+.note { background: var(--soft); border-color: #b6c2c8; }
+.tip::before, .warn::before, .safety::before, .note::before { display: block; font-weight: 700; font-size: 12px; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 2px; }
+.tip::before { content: "Tip"; color: var(--teal); }
+.warn::before { content: "Watch out"; color: #b0561c; }
+.safety::before { content: "Safety"; color: var(--red); }
+.note::before { content: "Note"; color: var(--ink-2); }
+.tip p:last-child, .warn p:last-child, .safety p:last-child, .note p:last-child { margin: 0; }
+
+/* fold-out explanations: <details><summary>Question</summary>Answer</details> */
+details { border: 1px solid var(--line); border-radius: 10px; margin: 8px 0; background: #fff; }
+summary { cursor: pointer; padding: 10px 14px; font-weight: 600; list-style: none; }
+summary::-webkit-details-marker { display: none; }
+summary::before { content: "+"; display: inline-block; width: 18px; color: var(--teal); font-weight: 800; }
+details[open] summary::before { content: "\2212"; }
+details > *:not(summary) { margin-left: 14px; margin-right: 14px; }
+details[open] { padding-bottom: 6px; }
+
+/* clickable diagram */
+.diagram { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 18px; align-items: start; margin: 14px 0 18px; }
+.diagram svg { width: 100%; height: auto; background: var(--soft); border-radius: 12px; }
+.diagram [data-part] { cursor: pointer; }
+.diagram [data-part]:hover > *, .diagram [data-part].on > * { stroke: var(--orange) !important; stroke-width: 3; }
+.diagram .parts > [data-for] { display: none; }
+.diagram .parts > [data-for].on { display: block; }
+.diagram .parts { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-height: 160px; }
+.diagram .parts h4 { margin: 0 0 6px; font-size: 17px; color: var(--teal); }
+.diagram .start { color: var(--ink-3); }
+.diagram .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; grid-column: 1 / -1; }
+.chip { font: inherit; font-size: 13px; font-weight: 600; border: 1px solid #bcd9de; background: #fff; color: var(--teal); border-radius: 20px; padding: 4px 11px; cursor: pointer; }
+.chip.on, .chip:hover { background: var(--teal); color: #fff; border-color: var(--teal); }
+.svg-label { font-family: var(--font); font-size: 13px; fill: var(--ink); pointer-events: none; }
+@media (max-width: 760px) { .diagram { grid-template-columns: 1fr; } }
+
+/* quiz: <ol class="quiz"><li><p>Q</p><ul><li>wrong</li><li class="right">right</li></ul><p class="why">...</p></li></ol> */
+.quiz { list-style: none; padding: 0; counter-reset: q; }
+.quiz > li { counter-increment: q; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 12px; }
+.quiz > li > p:first-child::before { content: counter(q) ". "; font-weight: 700; color: var(--teal); }
+.quiz > li > p:first-child { font-weight: 600; }
+.quiz ul { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.quiz ul li { margin: 0; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; cursor: pointer; background: #fff; }
+.quiz ul li:hover { border-color: var(--teal); }
+.quiz ul li.picked-right { background: var(--green-soft); border-color: var(--green); }
+.quiz ul li.picked-wrong { background: var(--red-soft); border-color: var(--red); }
+.quiz ul li.show-right { border-color: var(--green); }
+.quiz .why { display: none; margin: 10px 0 0; font-size: 15px; color: var(--ink-2); }
+.quiz .answered .why { display: block; }
+.quiz-score { font-weight: 700; color: var(--teal); }
+
+/* calculators and interactive controls */
+.calc { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; align-items: start; margin: 10px 0 20px; }
+@media (max-width: 760px) { .calc { grid-template-columns: 1fr; } }
+.panel { background: var(--soft); border-radius: 12px; padding: 16px 18px; }
+.field { display: grid; grid-template-columns: 1fr 130px; align-items: center; gap: 10px; margin: 0 0 10px; }
+.field label { font-size: 15px; }
+.field small { display: block; color: var(--ink-3); font-size: 12px; }
+input[type=number], select, input[type=text] { font: inherit; font-size: 15px; padding: 7px 9px; border: 1px solid #c9d3d8; border-radius: 7px; width: 100%; background: #fff; color: var(--ink); }
+input:focus, select:focus { outline: 2px solid var(--teal); outline-offset: 0; border-color: var(--teal); }
+input[type=range] { width: 100%; accent-color: var(--teal); }
+.result { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.big { font-size: 34px; font-weight: 800; color: var(--teal); line-height: 1.1; }
+.row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
+.row:last-child { border-bottom: 0; }
+.row b { font-variant-numeric: tabular-nums; }
+.bar { height: 12px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 6px 0 2px; }
+.bar > span { display: block; height: 100%; background: var(--teal); }
+.small { font-size: 13px; color: var(--ink-3); }
+.btn { font: inherit; font-size: 14px; font-weight: 600; padding: 7px 13px; border-radius: 7px; border: 1px solid var(--teal); background: var(--teal); color: #fff; cursor: pointer; }
+.btn.ghost { background: #fff; color: var(--teal); }
+
+@media print { .chips, .btn { display: none; } .page { padding: 0; } }
+
+/* languages: lesson.js shows only the chosen language (text marked lang="..").
+   To translate the box labels for a second language, put rules like these in
+   site/custom.css:   html.lang-de .tip::before { content: "Tipp"; }  */

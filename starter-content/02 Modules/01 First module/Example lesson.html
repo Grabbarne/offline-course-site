@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Example lesson</title>
+<link rel="stylesheet" href="../../site/lesson.css">
+<script src="../../site/a11y.js"></script>
+</head>
+<body>
+<main class="page">
+
+<p class="kicker"><span>Module 01 · First module · Example</span></p>
+<h1><span>Example lesson</span></h1>
+<p class="lead">One or two sentences on what this lesson is about and why it matters.</p>
+
+<!-- Learning goals -->
+<div class="goals">
+  <strong><span>After this lesson you can</span></strong>
+  <ul>
+    <li>First goal.</li>
+    <li>Second goal.</li>
+  </ul>
+</div>
+
+<h2><span>A heading</span></h2>
+<p>Normal text. Keep paragraphs short.</p>
+
+<!-- Boxes: tip, warn, safety, note -->
+<div class="tip"><p>A useful tip.</p></div>
+<div class="warn"><p>Something that often goes wrong.</p></div>
+<div class="safety"><p>A safety rule.</p></div>
+
+<!-- A picture: put the image in the same folder and write its name -->
+<!-- <figure><img src="my picture.jpg" alt="What the picture shows"><figcaption>Caption</figcaption></figure> -->
+
+<!-- Fold-out explanation: click to open -->
+<details>
+  <summary><span>A question learners often ask</span></summary>
+  <p>The answer.</p>
+</details>
+
+<!-- Clickable diagram: draw shapes in the svg, give each part data-part="name",
+     and add a matching <div data-for="name"> with the explanation.
+     Buttons for each part are made automatically. -->
+<div class="diagram">
+  <svg viewBox="0 0 400 200">
+    <g data-part="box"><rect x="40" y="50" width="120" height="100" rx="8" fill="#e3f1f3" stroke="#217a8a" stroke-width="2"/></g>
+    <g data-part="circle"><circle cx="280" cy="100" r="50" fill="#fdeee3" stroke="#e8742a" stroke-width="2"/></g>
+    <g><text class="svg-label" x="70" y="104">Part A</text><text class="svg-label" x="258" y="104">Part B</text></g>
+  </svg>
+  <div class="parts">
+    <p class="start"><span>Click a part of the drawing.</span></p>
+    <div data-for="box"><h4><span>Part A</span></h4><p>What part A does.</p></div>
+    <div data-for="circle"><h4><span>Part B</span></h4><p>What part B does.</p></div>
+  </div>
+</div>
+
+<!-- Quiz: mark the right answer with class="right". The "why" text shows after answering. -->
+<h2><span>Check yourself</span></h2>
+<ol class="quiz">
+  <li>
+    <p><span>The question?</span></p>
+    <ul>
+      <li><span>A wrong answer</span></li>
+      <li class="right"><span>The right answer</span></li>
+      <li><span>Another wrong answer</span></li>
+    </ul>
+    <p class="why"><span>Why the right answer is right.</span></p>
+  </li>
+</ol>
+
+</main>
+<script src="../../site/lesson.js"></script>
+</body>
+</html>

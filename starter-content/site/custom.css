@@ -1,0 +1,6 @@
+/* Your own styles for the site and its lessons. Updates never replace this file.
+   Example: change the main colour
+   :root { --teal: #2a6f97; }
+   Box labels in a second language (code de):
+   html.lang-de .tip::before { content: "Tipp"; }
+*/

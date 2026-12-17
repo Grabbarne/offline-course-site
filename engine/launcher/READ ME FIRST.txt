@@ -1,0 +1,79 @@
+COURSE SITE - READ ME FIRST
+===========================
+
+THE PICTURE
+
+  INSTRUCTORS' folder (students cannot open it)      STUDENTS' folder
+  ---------------------------------------------      ----------------
+  Course Site\                                       (any name)\
+      Start Course Editor   <- edit with this            index.html  <- students open this
+      Site\                 <- YOUR course               ... everything for students
+      _editor\              <- the program (do not touch)
+      _editor-data\         <- its settings (do not touch)
+      Saved results\        <- made by pages that save results
+      READ ME FIRST.txt
+
+  "Save and publish" copies everything inside Site to the students' folder,
+  EXCEPT what is marked "Instructors only".
+
+  - You may rename the "Course Site" folder, e.g. to the name of your course.
+  - Your course lives ONLY in the Site folder. The program never changes
+    your files there, except its own engine files (index.html and some files
+    in Site\site), which it keeps up to date by itself.
+
+
+START THE EDITOR
+  1. Double-click "Start Course Editor".
+  2. A black window opens. Keep it open while you work.
+  3. The editor opens in the browser.
+  4. When you are done: close the browser tab and the black window.
+
+
+THE FIRST TIME
+  1. Make a NEW EMPTY folder where students can read it, e.g. "My Course".
+  2. Open it in Explorer, click the address bar, press Ctrl + C.
+  3. In the editor, press "Folders..." (top left).
+     Click the second box (Students' folder), press Ctrl + V, press OK.
+  4. Press "Site settings" (left, top). Type the title of your course.
+     Optional: a second language (e.g. "de Deutsch").
+  5. Press "Save and publish".
+  Students open index.html in their folder.
+
+
+WHAT YOU CAN DO IN THE EDITOR
+  - Modules and sections: "+ Module", "+ Section", "+ Sub-page" (left menu).
+    Click one to change its name, text, hours, icon and colour.
+  - Files: "Upload files from this PC", drag to sort, "Move", "Edit",
+    "Hide", "Everyone" / "Instructors only".
+  - "+ New interactive page": makes a lesson or tool page from the
+    templates in Site\_Templates and opens it in the page editor.
+  - "Edit page": change the text and pictures of an interactive page.
+  - "Edit text": all texts of a page in a list (also for pages with a program).
+  - "Find and add files": files in the Site folder that are not on the site yet.
+  - "Aa" (top right): dark mode, easy-to-read font, bigger text.
+
+  "Save changes"      saves into Site (instructors see it at once).
+  "Save and publish"  also copies it to the students.
+
+
+UPDATING THE PROGRAM
+  Your course is never touched by an update.
+  1. Get the new "Course Site <version> update.zip". Do NOT unzip it.
+  2. Start the editor. Press "Update..." (top left).
+  3. Press "Choose the zip..." and pick the zip.
+  4. Close the black window.
+  5. Double-click "Start Course Editor" again. It says "Update installed."
+  If it says it could not install the update: the editor is still open on
+  another PC. Close it there and start again.
+
+
+END OF THE COURSE - USB STICK FOR EACH STUDENT
+  1. Open the students' folder.
+  2. Press Ctrl + A, then Ctrl + C.
+  3. Open the USB stick and press Ctrl + V.
+  It works offline from the stick: double-click index.html.
+
+
+MAKING YOUR OWN INTERACTIVE PAGES
+  See Site\_Templates (two templates with explanations inside) and the guide
+  "HOW TO MAKE INTERACTIVE PAGES" in the project's repository (docs folder).
