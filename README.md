@@ -6,10 +6,11 @@ for students.
 
 - **Students** open `index.html` in their folder. Modules, files (PDF, slides, video, pictures)
   and interactive pages (lessons with quizzes and clickable drawings, calculators, tools).
+  Whole folders (folders in folders) can be one line that students browse like Explorer.
   Search, dark mode, an easy-to-read font, bigger text, and an optional second language.
 - **Instructors** double-click **Start Course Editor**: a small local program (Python, no
   internet, no admin rights) opens the editor in the browser and edits the Site folder directly.
-  Add modules and files, make interactive pages from templates, edit them visually, mark things
+  Add modules and files (drag and drop files or whole folders), make interactive pages from templates, edit them visually, mark things
   "Instructors only", and press **Save and publish** to copy everything else to the students.
 - **Updates never touch the course.** The program lives in `_editor`, the course in `Site`.
   An update replaces `_editor` and nothing else; the program then refreshes its own engine
@@ -72,8 +73,8 @@ See [docs/HOW TO MAKE INTERACTIVE PAGES.md](docs/HOW%20TO%20MAKE%20INTERACTIVE%2
 
 ## Making a release
 
-See [docs/RELEASING.md](docs/RELEASING.md). In short: change `engine/VERSION`, publish a GitHub release
-with tag `v<version>`, and GitHub builds both zips (with Python for Windows) and attaches them to it.
+See [docs/RELEASING.md](docs/RELEASING.md). In short: change `engine/VERSION` and push to `main`; GitHub
+builds both zips (with Python for Windows) and publishes them as release `v<version>`.
 
 ## Requirements
 

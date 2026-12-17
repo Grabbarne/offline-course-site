@@ -33,7 +33,9 @@
     only: ["only in English"],
     pages: ["Pages"],
     instr: ["Instructors only"],
-    tagLink: ["LINK"], tagPage: ["PAGE"], tagVideo: ["VIDEO"]
+    tagLink: ["LINK"], tagFolder: ["FOLDER"], folderFiles: ["files in this folder and its folders"],
+    folderEmpty: ["This folder is empty."], folderNoIndex: ["The list of this folder is not ready yet. Open the Course editor and press \"Save and publish\"."],
+    folderFilter: ["Find a file in this folder"], open: ["Open"], up: ["Up"], folders: ["Folders"], tagPage: ["PAGE"], tagVideo: ["VIDEO"]
   };
   // words in the second language come from site/translations.js (ui: { key: "text" })
   function t(key) { return LANGS.tr("ui", key) || (UI[key] ? UI[key][0] : key); }
@@ -99,16 +101,24 @@
       if (p.length === 1) { group = "Files"; file = p[0]; } else { group = p[0] || "Files"; file = p[1]; original = p[2] || ""; }
       if (!file) { errors.push("Line " + (i + 1) + " has no file name."); return; }
       // "File.html ~ Title in the second language" gives a file a second-language title
-      var uaTitle = "";
-      if (!/^[a-z]+:\/\//i.test(file) && file.indexOf(" ~ ") > 0) { uaTitle = file.split(" ~ ")[1].trim(); file = file.split(" ~ ")[0].trim(); }
+      var l2Title = "";
+      if (!/^[a-z]+:\/\//i.test(file) && file.indexOf(" ~ ") > 0) { l2Title = file.split(" ~ ")[1].trim(); file = file.split(" ~ ")[0].trim(); }
       var isLink = /^[a-z]+:\/\//i.test(file);
+      if (!isLink && /\/$/.test(file)) {
+        // "Group | Folder name/" = a whole folder that students can browse
+        var fpath = resolve(cur.folder, file).replace(/\/+$/, "");
+        lastItem = { instr: instr || !!(cur.instr || (cur.parent && cur.parent.instr)), group: group, path: fpath, original: "", folder: true,
+          link: false, youtube: false, name: (l2Title ? fpath.split("/").pop() + " ~ " + l2Title : fpath.split("/").pop()), ext: "", origExt: "" };
+        cur.items.push(lastItem);
+        return;
+      }
       var linkTitle = "";
       if (isLink) { linkTitle = original || ""; original = ""; }
       lastItem = {
         instr: instr || !!(cur.instr || (cur.parent && cur.parent.instr)),
         group: group, path: resolve(cur.folder, file), original: original ? resolve(cur.folder, original) : "",
         link: isLink, youtube: isLink && /(^|\.)(youtube\.com|youtu\.be)\//i.test(file.replace(/^[a-z]+:\/\//i, "")),
-        name: isLink ? (linkTitle || file.replace(/^[a-z]+:\/\//i, "").split("/")[0]) : baseName(file) + (uaTitle ? " ~ " + uaTitle : ""),
+        name: isLink ? (linkTitle || file.replace(/^[a-z]+:\/\//i, "").split("/")[0]) : baseName(file) + (l2Title ? " ~ " + l2Title : ""),
         ext: isLink ? "" : ext(file), origExt: original ? ext(original) : ""
       };
       cur.items.push(lastItem);
@@ -144,7 +154,7 @@
   function secAbout(s) { return isL2() && s.aboutL2 ? s.aboutL2 : s.about; }
   function hoursText(h) { return isL2() ? h.replace(/theory/g, LANGS.tr("words", "theory") || "theory").replace(/practice/g, LANGS.tr("words", "practice") || "practice") : h; }
   function total(s) { var n = s.items.length; s.subs.forEach(function (c) { n += total(c); }); return n; }
-  function viewable(it) { return !it.link && !!VIEWABLE[L(it).ext]; }
+  function viewable(it) { return !it.link && !it.folder && !!VIEWABLE[L(it).ext]; }
   function withLang(path, e) { return /^html?$/.test(e) ? href(path) + "?lang=" + LANG : href(path); }
 
   var $main = document.getElementById("main"), $side = document.getElementById("sidebar"), $search = document.getElementById("search");
@@ -152,6 +162,7 @@
   function fileIcon(it) {
     if (it.youtube) return '<span class="ficon yt">YT</span>';
     if (it.link) return '<span class="ficon web">' + t("tagLink") + '</span>';
+    if (it.folder) return '<span class="ficon fold">' + t("tagFolder") + "</span>";
     var e = L(it).ext;
     if (e === "html" || e === "htm") return '<span class="ficon web">' + t("tagPage") + "</span>";
     if (e === "mp4" || e === "webm") return '<span class="ficon vid">' + t("tagVideo") + "</span>";
@@ -219,6 +230,11 @@
     if (it.link) {
       return '<div class="file"><a class="file-main" href="' + esc(it.path) + '" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">' + fileIcon(it) +
         '<span class="file-name">' + esc(f.name) + badges(it) + '</span></a><span class="file-actions"><span class="small-note">' + t("opensNewTab") + "</span></span></div>";
+    }
+    if (it.folder) {
+      var fl = folderList(it), cnt = fl ? fl.length : 0;
+      return '<div class="file"><a class="file-main" href="#/' + s.id + "/" + idx + '">' + fileIcon(it) +
+        '<span class="file-name">' + esc(f.name) + badges(it) + '</span></a><span class="file-actions"><span class="small-note">' + cnt + " " + t("files") + "</span></span></div>";
     }
     var canView = viewable(it);
     var main = canView ? "#/" + s.id + "/" + idx : href(f.path);
@@ -301,6 +317,72 @@
     markNav(s.id);
   }
 
+  // ---------- folder browser (folders put on the site as one line) ----------
+  function folderList(it) { var F = window.COURSE_FOLDERS; return F && F[it.path] ? F[it.path] : null; }
+  function sizeText(n) { return n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB"; }
+  function fileLink(full, name, extra) {
+    var e = ext(name), canView = !!VIEWABLE[e];
+    var p = withLang(full, e);
+    return '<a class="file-main" href="' + p + '"' + (canView ? ' target="_blank" rel="noopener"' : " download") + ">" +
+      '<span class="ficon ' + (e === "pdf" ? "pdf" : /pptx?|key|odp/.test(e) ? "ppt" : /docx?|odt|md|txt/.test(e) ? "doc" : /xlsx?|ods|csv/.test(e) ? "xls" : /html?/.test(e) ? "web" : /mp4|webm/.test(e) ? "vid" : "other") + '">' +
+      esc((e || "file").toUpperCase().slice(0, 4)) + "</span>" + '<span class="file-name">' + esc(name) + (extra || "") + "</span></a>";
+  }
+  function viewFolder(s, idx, sub, filter) {
+    var it = s.items[idx], list = folderList(it), f = L(it);
+    sub = (sub || "").replace(/^\/+|\/+$/g, "");
+    var base = "#/" + s.id + "/" + idx;
+    var crumbs = '<a href="#/' + s.id + '">' + esc((s.num ? s.num + " " : "") + secTitle(s)) + "</a> › " +
+      (sub ? '<a href="' + base + '">' + esc(f.name) + "</a>" : "<b>" + esc(f.name) + "</b>");
+    var acc = "";
+    sub.split("/").filter(Boolean).forEach(function (part, i, arr) {
+      acc += (acc ? "/" : "") + part;
+      crumbs += " › " + (i === arr.length - 1 ? "<b>" + esc(part) + "</b>" : '<a href="' + base + "/" + encodeURIComponent(acc).replace(/%2F/g, "/") + '">' + esc(part) + "</a>");
+    });
+    var h = '<div class="crumbs">' + crumbs + '</div><h1><span class="ficon fold">' + t("tagFolder") + "</span> " + esc(sub ? sub.split("/").pop() : f.name) + badges(it) + "</h1>";
+    if (!list) { $main.innerHTML = h + '<div class="empty"><p>' + t("folderNoIndex") + "</p></div>"; markNav(s.id); return; }
+    h += '<p class="about">' + list.length + " " + t("folderFiles") + '</p><div class="folder-filter"><input id="folderQ" type="search" placeholder="' + esc(t("folderFilter")) + '" value="' + esc(filter || "") + '"></div><div id="folderBody"></div>';
+    $main.innerHTML = h;
+    function body(q) {
+      var out = "", pre = sub ? sub + "/" : "";
+      if (q) {
+        var words = q.toLowerCase().split(/\s+/).filter(Boolean), hits = list.filter(function (x) { var l = x[0].toLowerCase(); return x[0].indexOf(pre) === 0 && words.every(function (w) { return l.indexOf(w) >= 0; }); });
+        out += '<p class="about">' + hits.length + " " + t("found") + '</p><div class="files">';
+        hits.slice(0, 500).forEach(function (x) {
+          var rel = x[0].slice(pre.length), dir = rel.indexOf("/") >= 0 ? rel.slice(0, rel.lastIndexOf("/")) : "";
+          out += '<div class="file">' + fileLink(it.path + "/" + x[0], rel.split("/").pop(), dir ? ' <span class="small-note">' + esc(dir) + "</span>" : "") + '<span class="file-actions"><span class="small-note">' + sizeText(x[1]) + "</span></span></div>";
+        });
+        return out + "</div>";
+      }
+      var dirs = {}, files = [];
+      list.forEach(function (x) {
+        if (x[0].indexOf(pre) !== 0) return;
+        var rest = x[0].slice(pre.length), i = rest.indexOf("/");
+        if (i >= 0) { var d = rest.slice(0, i); dirs[d] = (dirs[d] || 0) + 1; } else files.push(x);
+      });
+      var dn = Object.keys(dirs).sort(function (a, b) { return a.localeCompare(b, undefined, { numeric: true }); });
+      if (!dn.length && !files.length) return '<div class="empty"><p>' + t("folderEmpty") + "</p></div>";
+      if (dn.length) {
+        out += '<div class="files">';
+        dn.forEach(function (d) {
+          out += '<div class="file"><a class="file-main" href="' + base + "/" + encodeURIComponent(pre + d).replace(/%2F/g, "/") + '"><span class="ficon fold">' + t("tagFolder") + '</span><span class="file-name">' + esc(d) + '</span></a><span class="file-actions"><span class="small-note">' + dirs[d] + " " + t("files") + "</span></span></div>";
+        });
+        out += "</div>";
+      }
+      if (files.length) {
+        out += '<div class="files">';
+        files.sort(function (a, b) { return a[0].localeCompare(b[0], undefined, { numeric: true }); }).forEach(function (x) {
+          out += '<div class="file">' + fileLink(it.path + "/" + x[0], x[0].slice(pre.length)) + '<span class="file-actions"><span class="small-note">' + sizeText(x[1]) + "</span></span></div>";
+        });
+        out += "</div>";
+      }
+      return out;
+    }
+    var fb = document.getElementById("folderBody"), q = document.getElementById("folderQ"), tm;
+    fb.innerHTML = body(filter);
+    q.addEventListener("input", function () { clearTimeout(tm); tm = setTimeout(function () { fb.innerHTML = body(q.value.trim()); }, 120); });
+    markNav(s.id);
+  }
+
   function viewFile(s, idx) {
     var it = s.items[idx];
     if (!it || it.link || !viewable(it)) return viewSection(s);
@@ -331,18 +413,30 @@
   }
 
   function viewSearch(q) {
-    var words = q.toLowerCase().split(/\s+/).filter(Boolean), hits = [];
+    var words = q.toLowerCase().split(/\s+/).filter(Boolean), hits = [], fhits = [];
     sections.forEach(function (s) {
       s.items.forEach(function (it, idx) {
         var hay = (it.name + " " + (it.l2Name || "") + " " + it.group + " " + word(it.group) + " " + s.title + " " + s.l2 + (s.parent ? " " + s.parent.title + " " + s.parent.l2 : "")).toLowerCase();
         if (words.every(function (w) { return hay.indexOf(w) >= 0; })) hits.push({ s: s, it: it, idx: idx });
+        var fl = it.folder && folderList(it);
+        if (fl) fl.forEach(function (x) { var l = x[0].toLowerCase(); if (fhits.length < 300 && words.every(function (w) { return l.indexOf(w) >= 0; })) fhits.push({ s: s, it: it, x: x }); });
       });
     });
     var h = "<h1>" + t("searchTitle") + ": " + esc(q) + '</h1><p class="about">' + hits.length + " " + t("found") + '</p><div class="files">';
     hits.forEach(function (x) {
       h += '<div class="hit-where">' + esc((x.s.parent ? secTitle(x.s.parent) + " › " : "") + secTitle(x.s)) + " · " + esc(word(x.it.group)) + "</div>" + fileRow(x.s, x.it, x.idx);
     });
-    $main.innerHTML = h + "</div>";
+    h += "</div>";
+    if (fhits.length) {
+      h += '<h2 class="group">' + t("folders") + " (" + fhits.length + (fhits.length >= 300 ? "+" : "") + ')</h2><div class="files">';
+      fhits.forEach(function (y) {
+        var rel = y.x[0], dir = rel.indexOf("/") >= 0 ? rel.slice(0, rel.lastIndexOf("/")) : "";
+        h += '<div class="hit-where">' + esc(secTitle(y.s)) + " · " + esc(L(y.it).name) + (dir ? " / " + esc(dir) : "") + "</div>" +
+          '<div class="file">' + fileLink(y.it.path + "/" + rel, rel.split("/").pop()) + '<span class="file-actions"><span class="small-note">' + sizeText(y.x[1]) + "</span></span></div>";
+      });
+      h += "</div>";
+    }
+    $main.innerHTML = h;
     markNav(null);
   }
 
@@ -354,6 +448,7 @@
     var hash = decodeURIComponent(location.hash.replace(/^#\/?/, ""));
     var parts = hash.split("/"), s = parts[0] ? find(parts[0]) : null;
     if (!s) viewHome();
+    else if (parts.length > 1 && parts[1] !== "" && s.items[parseInt(parts[1], 10)] && s.items[parseInt(parts[1], 10)].folder) viewFolder(s, parseInt(parts[1], 10), parts.slice(2).join("/"));
     else if (parts.length > 1 && parts[1] !== "") viewFile(s, parseInt(parts[1], 10));
     else viewSection(s);
     $main.scrollTop = 0; window.scrollTo(0, 0);

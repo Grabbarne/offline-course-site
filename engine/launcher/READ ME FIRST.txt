@@ -43,8 +43,14 @@ THE FIRST TIME
 WHAT YOU CAN DO IN THE EDITOR
   - Modules and sections: "+ Module", "+ Section", "+ Sub-page" (left menu).
     Click one to change its name, text, hours, icon and colour.
-  - Files: "Upload files from this PC", drag to sort, "Move", "Edit",
-    "Hide", "Everyone" / "Instructors only".
+  - Files: drag files from Explorer and drop them on the page, or
+    "Upload files from this PC". Drag to sort, "Move", "Edit", "Hide",
+    "Everyone" / "Instructors only".
+  - Whole folders (folders in folders): drag the folder from Explorer onto
+    the page, or "Upload a folder...". It becomes ONE line on the site, and
+    students click through its folders like in Explorer (with a search box).
+    Added more files to that folder later in Explorer? Open the editor and
+    press "Save and publish": the site shows them.
   - "+ New interactive page": makes a lesson or tool page from the
     templates in Site\_Templates and opens it in the page editor.
   - "Edit page": change the text and pictures of an interactive page.

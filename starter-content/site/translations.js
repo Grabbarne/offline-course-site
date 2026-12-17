@@ -33,6 +33,14 @@ window.COURSE_TRANSLATIONS = {
     pages: "",         // Pages
     instr: "",         // Instructors only
     tagLink: "",       // LINK
+    tagFolder: "",     // FOLDER
+    folderFiles: "",   // files in this folder and its folders
+    folderEmpty: "",   // This folder is empty.
+    folderNoIndex: "", // The list of this folder is not ready yet. Open the Course editor and press \"Save and publ
+    folderFilter: "",  // Find a file in this folder
+    open: "",          // Open
+    up: "",            // Up
+    folders: "",       // Folders
     tagPage: "",       // PAGE
     tagVideo: "",      // VIDEO
   },

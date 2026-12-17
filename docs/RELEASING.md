@@ -2,17 +2,16 @@
 
 ## Automatic (GitHub)
 
-1. Change the number in `engine/VERSION`, e.g. `1.1.0`, and commit it.
-2. On GitHub: **Releases** > **Draft a new release**. Under "Choose a tag" type `v1.1.0`
-   (the same number with a `v`) and choose "Create new tag". Give it a title and press
-   **Publish release**.
-3. A few minutes later the workflow `.github/workflows/release.yml` has attached two files to the release:
+1. Change the number in `engine/VERSION`, e.g. `1.1.0`. Optional: write what is new in
+   `docs/changes/1.1.0.md`.
+2. Commit and push to `main`.
+3. A few minutes later GitHub has made the release `v1.1.0` (Releases, on the right of the
+   repository page) with two files:
    - `Course Site 1.1.0.zip`: a new installation (program, Python for Windows, blank Site);
    - `Course Site 1.1.0 update.zip`: only the program, for **Update...** in the editor.
-   If the version in `engine/VERSION` does not match the tag, the build stops with a message (Actions tab).
 
-The workflow can also be started by hand (Actions > Build release > Run workflow); it then
-only uploads the zips as a workflow artifact.
+Publishing a release by hand (Releases > Draft a new release, tag `v<version>`) also works:
+the zips are attached to it. Actions > Build release > Run workflow only builds them as an artifact.
 
 ## By hand
 

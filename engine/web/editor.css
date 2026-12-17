@@ -168,3 +168,8 @@ body.px-open .main { padding-top: 20px; }
 .ff-sec ul { margin: 6px 0 2px; padding-left: 20px; font-size: 13px; color: var(--ink-2); columns: 2 320px; }
 .fld.wide { grid-column: 1 / -1; }
 body.no-l2 .l2f, body.no-l2 .tag.l2t { display: none !important; }
+/* drag & drop files and folders */
+.ed-dropzone { margin-top: 10px; border: 2px dashed #9fb3bb; border-radius: 10px; padding: 14px 16px; color: var(--ink-3); font-size: 14px; text-align: center; }
+body.ed-dropping .main { outline: 4px dashed var(--teal); outline-offset: -8px; background: rgba(33,122,138,.06); }
+body.ed-dropping .ed-dropzone { border-color: var(--teal); color: var(--teal); background: rgba(33,122,138,.08); }
+.ficon.fold { background: #f1c84b; color: #5a4300; }

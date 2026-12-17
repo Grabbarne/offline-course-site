@@ -133,6 +133,10 @@
     updBad: ["That file is not a Course Site release zip."],
     updDoneHead: ["Update ready"], updDone: ["Version {v} is ready (now {c}). Save your work, close the black window and start \"Start Course Editor\" again to finish the update."],
     updWaiting: ["An update is ready. Close the black window and start the editor again to install it."],
+    uploadDir: ["Upload a folder..."],
+    dropHint: ["Drag files or whole folders from Explorer and drop them anywhere on this page. Files get a line each. A folder keeps all its folders and files and gets ONE line: students can browse it on the site."],
+    dropCopying: ["Copying {n} of {t}:"], dropDone: ["Copied {n} files ({s} were already there). Press \"Save changes\"."],
+    dropFailed: ["{f} files could not be copied."], dropNoPage: ["Open a page in the left menu first, then drop the files on it."],
     siteBtn: ["Site settings"], siteMark: ["Short mark in the top left corner (1-4 letters)"],
     siteLangs: ["Languages"], siteLangsHelp: ["Write the language code, a space and its name, e.g. \"en English\" or \"de Deutsch\". With a second language, the site gets a language switch and every title gets a second box. Leave the second one empty for a site in one language."],
     siteLang1: ["Main language"], siteLang2: ["Second language (optional)"], siteTitle: ["Site title ({L1})"], siteTitleL2: ["Site title ({L2})"],
@@ -603,7 +607,12 @@
       baseFiles.set(keyOf(path), { path: norm(path), size: body.size });
       renderBar();
     };
-    pathExists = async function (path) { return baseFiles.has(keyOf(path)); };
+    pathExists = async function (path) {
+      var k = keyOf(path);
+      if (baseFiles.has(k)) return true;
+      if (/\/$/.test(path)) { for (var key of baseFiles.keys()) if (key.indexOf(k + "/") === 0) return true; }
+      return false;
+    };
     dirAt = async function (path, create) { if (create) await api("POST", "/api/mkdir", JSON.stringify({ path: norm(path) })); return true; };
     blobUrl = function (path) { return SITE_BASE + norm(path).split("/").map(encodeURIComponent).join("/") + "?t=" + Date.now(); };
     connect = async function () {
@@ -646,7 +655,7 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function $(id) { return document.getElementById(id); }
   function ext(f) { var m = String(f).match(/\.([a-z0-9]+)$/i); return m ? m[1].toLowerCase() : ""; }
-  function base(f) { return String(f).split("/").pop(); }
+  function base(f) { return String(f).replace(/\/+$/, "").split("/").pop(); }
   function stamp() { var d = new Date(), p = function (n) { return ("0" + n).slice(-2); }; return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + "_" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); }
   function secName(s) { return isL2() && s.l2 ? s.l2 : s.title; }
   function grpName(it) { return isL2() ? (it.groupL2 || LANGS.tr("words", it.group.toLowerCase()) || it.group) : it.group; }
@@ -709,7 +718,14 @@
         [it.file, it.original, it.l2File, it.l2Original].forEach(function (f) { if (f) u[resolvePath(s.folder, f).toLowerCase()] = 1; });
       });
     });
-    return u;
+    // a folder line ("Self study/") covers every file inside that folder
+    var dirs = Object.keys(u).filter(function (k) { return /\/$/.test(k); });
+    return dirs.length ? new Proxy(u, { get: function (o, k) {
+      if (typeof k !== "string") return o[k];
+      if (o[k]) return o[k];
+      for (var i = 0; i < dirs.length; i++) if (k.indexOf(dirs[i]) === 0) return 1;
+      return undefined;
+    } }) : u;
   }
   async function checkExists(s) {
     if (!root) return;
@@ -742,6 +758,77 @@
     toast(t("copied") + ": " + name + ". " + t("notYet"));
     return name;
   }
+  // ---- whole folders and drag & drop (program mode)
+  function pickFolderFiles() {
+    return new Promise(function (resolve) {
+      var inp = document.createElement("input"); inp.type = "file"; inp.webkitdirectory = true; inp.multiple = true;
+      inp.onchange = function () { resolve(Array.prototype.slice.call(inp.files || [])); };
+      inp.click();
+    });
+  }
+  // everything dropped: [{ file, rel: "Folder/sub/file.pdf" or "file.pdf" }]
+  async function droppedFiles(dt) {
+    var out = [], entries = [];
+    Array.prototype.forEach.call(dt.items || [], function (x) { var e = x.webkitGetAsEntry && x.webkitGetAsEntry(); if (e) entries.push(e); });
+    if (!entries.length) { Array.prototype.forEach.call(dt.files || [], function (f) { out.push({ file: f, rel: f.name }); }); return out; }
+    async function walk(entry, prefix) {
+      if (entry.isFile) {
+        var f = await new Promise(function (res, rej) { entry.file(res, rej); });
+        out.push({ file: f, rel: prefix + f.name });
+      } else if (entry.isDirectory) {
+        var reader = entry.createReader(), batch;
+        do {
+          batch = await new Promise(function (res, rej) { reader.readEntries(res, rej); });
+          for (var i = 0; i < batch.length; i++) await walk(batch[i], prefix + entry.name + "/");
+        } while (batch.length);
+      }
+    }
+    for (var i = 0; i < entries.length; i++) await walk(entries[i], "");
+    return out;
+  }
+  var SKIP_UP = /(^|\/)(\.[^\/]*|thumbs\.db|desktop\.ini|~\$[^\/]*)$/i;
+  // copy dropped/picked files into the page's folder. Loose files get a line each;
+  // a folder gets ONE line ("Folder/") that students can browse on the site.
+  async function dropInto(s, list) {
+    list = list.filter(function (x) { return !SKIP_UP.test(x.rel); });
+    if (!list.length) return;
+    var g = readGroup(), loose = [], dirs = {}, done = 0, skipped = 0, failed = 0;
+    list.forEach(function (x) { var i = x.rel.indexOf("/"); if (i < 0) loose.push(x); else dirs[x.rel.slice(0, i)] = 1; });
+    for (var i = 0; i < list.length; i++) {
+      var x = list[i];
+      if (x.rel.indexOf("/") < 0) continue;
+      var target = resolvePath(s.folder, x.rel);
+      if (await pathExists(target)) { skipped++; continue; }
+      if (done % 5 === 0) toast(t("dropCopying").replace("{n}", done + 1).replace("{t}", list.length - loose.length) + " " + x.rel);
+      try { await writeFile(target, x.file); done++; } catch (e) { failed++; }
+    }
+    for (var j = 0; j < loose.length; j++) {
+      var nm = await copyIn(s.folder, loose[j].file); if (!nm) continue;
+      var ni = newItem({ group: g, file: nm }); s.entries.push(ni); done++;
+    }
+    Object.keys(dirs).forEach(function (d) {
+      var f = d + "/";
+      if (!s.entries.some(function (e) { return e.type === "item" && e.file === f; })) s.entries.push(newItem({ group: "Folders", file: f }));
+    });
+    exists = {};
+    await refreshFolder(s);
+    s.entries.forEach(function (e) { if (e.type === "item" && !e.link && loose.some(function (l) { return l.file.name === e.file; })) guessCompanions(s, e); });
+    touch(); renderSide(); renderMain();
+    toast(t("dropDone").replace("{n}", done).replace("{s}", skipped) + (failed ? " " + t("dropFailed").replace("{f}", failed) : ""), !!failed);
+  }
+  var dragDepth = 0;
+  function isFileDrag(e) { return e.dataTransfer && Array.prototype.indexOf.call(e.dataTransfer.types || [], "Files") >= 0; }
+  function dropTarget() { var s = findSec(selected); return SERVER && root && s && !px && !document.body.classList.contains("pe-open") ? s : null; }
+  document.addEventListener("dragenter", function (e) { if (!isFileDrag(e) || !dropTarget()) return; dragDepth++; document.body.classList.add("ed-dropping"); });
+  document.addEventListener("dragleave", function (e) { if (!isFileDrag(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove("ed-dropping"); });
+  document.addEventListener("dragover", function (e) { if (isFileDrag(e) && dropTarget()) { e.preventDefault(); e.dataTransfer.dropEffect = "copy"; } });
+  document.addEventListener("drop", function (e) {
+    if (!isFileDrag(e)) return;
+    e.preventDefault(); dragDepth = 0; document.body.classList.remove("ed-dropping");
+    var s = dropTarget(); if (!s) { toast(t("dropNoPage"), true); return; }
+    droppedFiles(e.dataTransfer).then(function (list) { return dropInto(s, list); }).catch(function (err) { toast(t("saveFailed") + " " + (err && err.message || err), true); });
+  });
+
   function pickFiles(multiple) {
     return new Promise(function (resolve) {
       var inp = document.createElement("input"); inp.type = "file"; if (multiple) inp.multiple = true;
@@ -829,6 +916,7 @@
   }
 
   function ficon(it) {
+    if (!it.link && /\/$/.test(it.file || "")) return '<span class="ficon fold">FOLDER</span>';
     if (it.link) return '<span class="ficon ' + (/youtu/.test(it.url) ? "yt" : "web") + '">' + (/youtu/.test(it.url) ? "YT" : "LINK") + "</span>";
     var e = ext(it.file);
     var cls = e === "pdf" ? "pdf" : /pptx?|key|odp/.test(e) ? "ppt" : /docx?|odt|md|txt/.test(e) ? "doc" : /xlsx?|ods|csv/.test(e) ? "xls" : /html?/.test(e) ? "web" : /mp4|webm/.test(e) ? "vid" : "other";
@@ -940,10 +1028,12 @@
     h += '<div class="ed-add"><h2 class="group">' + t("addHead") + "</h2>" +
       '<div class="ed-add-row"><label class="fld"><span>' + t("groupForNew") + '</span><input id="newGroup" list="dlGroups" value="' + esc(lastGroup) + '" placeholder="' + esc(t("groupHint")) + '"></label>' +
       '<button class="btn" data-act="uploadNew">' + t("uploadFiles") + "</button>" +
+      (SERVER && root ? '<button class="btn" data-act="uploadDir">' + t("uploadDir") + "</button>" : "") +
       '<button class="btn ghost" data-act="addByName">' + t("addByName") + "</button>" +
       '<button class="btn ghost" data-act="addLink">' + t("addLink") + "</button>" +
       (SERVER && root ? '<button class="btn ghost" data-act="newPage">' + t("npBtn") + "</button>" : "") + "</div>" +
-      '<p class="ed-hint">' + (root ? t("uploadNote") : t("uploadOffline")) + " <code>" + esc(s.folder || "/") + "</code></p>";
+      '<p class="ed-hint">' + (root ? t("uploadNote") : t("uploadOffline")) + " <code>" + esc(s.folder || "/") + "</code></p>" +
+      (SERVER && root ? '<div class="ed-dropzone">' + t("dropHint") + "</div>" : "");
     if (root) {
       h += '<h3 class="ed-h3">' + t("unlisted") + "</h3>";
       if (!unlisted.length) h += '<p class="ed-hint">' + t("noUnlisted") + "</p>";
@@ -1052,6 +1142,10 @@
         var nm = await copyIn(s.folder, files[0]); if (!nm) return;
         var inp = el.closest(".fld").querySelector("input"); inp.value = nm;
         refreshFolder(s); return;
+      }
+      case "uploadDir": {
+        var dl = await pickFolderFiles(); if (!dl.length) return;
+        return dropInto(s, dl.map(function (f) { return { file: f, rel: f.webkitRelativePath || f.name }; }));
       }
       case "uploadNew": {
         var g = readGroup(), fl = await pickFiles(true); if (!fl.length) return;
@@ -1173,7 +1267,7 @@
         var f = it[keys[i]]; if (!f || isUrl(f)) continue;
         var from = resolvePath(s.folder, f);
         if (withFiles && f.charAt(0) !== "/") {
-          var name = base(f), dest = resolvePath(to.folder, name);
+          var name = base(f) + (/\/$/.test(f) ? "/" : ""), dest = resolvePath(to.folder, name);
           if (dest.toLowerCase() !== from.toLowerCase()) {
             if (await pathExists(dest)) { toast(t("mvExists") + " " + dest, true); return; }
             if (!(await moveOnDisk(from, dest))) return;
@@ -1509,6 +1603,7 @@
         if (y.type !== "item" || y.link || !(whole || y.instr)) return;
         ["file", "original", "l2File", "l2Original"].forEach(function (k) {
           if (!y[k]) return; var p = resolvePath(x.folder, y[k]);
+          if (/\/$/.test(p)) { exDirs.push(p.replace(/\/+$/, "")); return; }
           if (!usedByStudents[p.toLowerCase()]) { exFiles.push(p); if (/\.html?$/i.test(p)) exDirs.push(p.replace(/\.[^.]+$/, "") + " files"); }
         });
       });

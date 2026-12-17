@@ -1,8 +1,13 @@
 name: Build release
 
-# Runs when a release is published on GitHub (Releases > Draft a new release),
-# builds the zips and attaches them to that release. Can also be run by hand.
+# Every push to main that changes engine/VERSION makes a GitHub release
+# "v<version>" with the two zips (it is skipped if that release already exists).
+# Publishing a release by hand (Releases > Draft a new release) also attaches the zips.
+# Actions > Build release > Run workflow builds them as a downloadable artifact.
 on:
+  push:
+    branches: [main]
+    paths: ["engine/VERSION"]
   release:
     types: [published]
   workflow_dispatch:
@@ -20,12 +25,15 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Check the version matches the tag
+      - name: Read the version
+        id: v
+        run: echo "version=$(tr -d '[:space:]' < engine/VERSION)" >> "$GITHUB_OUTPUT"
+
+      - name: Check the version matches the release tag
         if: github.event_name == 'release'
         run: |
-          v="$(cat engine/VERSION | tr -d '[:space:]')"
-          if [ "v$v" != "${{ github.event.release.tag_name }}" ]; then
-            echo "engine/VERSION is $v but the release tag is ${{ github.event.release.tag_name }}"; exit 1
+          if [ "v${{ steps.v.outputs.version }}" != "${{ github.event.release.tag_name }}" ]; then
+            echo "engine/VERSION is ${{ steps.v.outputs.version }} but the release tag is ${{ github.event.release.tag_name }}"; exit 1
           fi
 
       - name: Build the zips (with Python for Windows)
@@ -37,8 +45,21 @@ jobs:
           name: course-site-release
           path: dist/*.zip
 
-      - name: Attach the zips to the release
+      - name: Attach the zips to the published release
         if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload "${{ github.event.release.tag_name }}" dist/*.zip --clobber --repo "${{ github.repository }}"
+
+      - name: Make the release for the new version
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v${{ steps.v.outputs.version }}"
+          if gh release view "$tag" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "Release $tag already exists; nothing to do."; exit 0
+          fi
+          notes="New course: download 'Course Site ${{ steps.v.outputs.version }}.zip' and unzip it. Existing course: download 'Course Site ${{ steps.v.outputs.version }} update.zip' (do not unzip) and use Update... in the editor."
+          if [ -f "docs/changes/${{ steps.v.outputs.version }}.md" ]; then notes="$(cat "docs/changes/${{ steps.v.outputs.version }}.md")"$'\n\n'"$notes"; fi
+          gh release create "$tag" dist/*.zip --target "${{ github.sha }}" --title "Course Site ${{ steps.v.outputs.version }}" --notes "$notes" --repo "${{ github.repository }}"

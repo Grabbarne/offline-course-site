@@ -20,6 +20,7 @@ import io
 import json
 import mimetypes
 import os
+import re
 import secrets
 import shutil
 import sys
@@ -104,7 +105,7 @@ def sync_engine(site: Path) -> dict:
         old = [x.strip() for x in lst.read_text(encoding="utf-8").splitlines() if x.strip() and not x.startswith("#")]
     except OSError:
         old = []
-    keep = {x.lower() for x in now} | {k.lower() for k in CONTENT_DEFAULTS} | {"site/course-list.js"}
+    keep = {x.lower() for x in now} | {k.lower() for k in CONTENT_DEFAULTS} | {"site/course-list.js", FOLDER_INDEX}
     for rel in old:
         if rel.lower() in keep or ".." in rel.split("/"):
             continue
@@ -129,6 +130,75 @@ def sync_engine(site: Path) -> dict:
     except OSError:
         pass
     return {"written": written, "removed": removed}
+
+
+FOLDER_INDEX = "site/folder-index.js"
+INDEX_SKIP = {"thumbs.db", "desktop.ini"}
+
+
+def folder_lines(list_text: str) -> list:
+    """Folders put on the site as one browsable line ("Group | Folder name/")."""
+    out, cur = [], ""
+    m = re.search(r"`([\s\S]*)`", list_text)
+    for raw in (m.group(1) if m else list_text).splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        head = re.match(r"^(SECTION|MODULE|SUB)\s*:\s*(.+)$", line, re.I)
+        if head:
+            parts = head.group(2).split("|")
+            cur = parts[1].strip().strip("/") if len(parts) > 1 else ""
+            continue
+        line = re.sub(r"^!+\s*", "", line)
+        p = [x.strip() for x in line.split("|")]
+        f = p[1] if len(p) > 1 else p[0]
+        f = f.split(" ~ ")[0].strip()
+        if not f.endswith("/") or re.match(r"^[a-z]+://", f, re.I):
+            continue
+        path = f.strip("/") if f.startswith("/") else ((cur + "/" if cur else "") + f.strip("/"))
+        out.append(path)
+    return out
+
+
+def folder_index_text(site: Path, list_text: str) -> str:
+    """window.COURSE_FOLDERS = { "folder": [["sub/file.pdf", size], ...] } for the site's folder browser."""
+    idx = {}
+    for folder in folder_lines(list_text):
+        if folder in idx:
+            continue
+        try:
+            base = inside(site, folder)
+        except PermissionError:
+            continue
+        files = []
+        if base.is_dir():
+            for d, dirs, fs in os.walk(base):
+                dirs[:] = sorted(x for x in dirs if not x.startswith("."))
+                rel = Path(d).relative_to(base).as_posix()
+                for f in sorted(fs):
+                    if f.startswith(".") or f.startswith("~$") or f.lower() in INDEX_SKIP:
+                        continue
+                    try:
+                        size = (Path(d) / f).stat().st_size
+                    except OSError:
+                        continue
+                    files.append([f if rel == "." else rel + "/" + f, size])
+        idx[folder] = files
+    return ("/* Made by the Course Site Editor: the files inside folders shown as one line. Do not edit. */\n"
+            "window.COURSE_FOLDERS = " + json.dumps(idx, ensure_ascii=False, separators=(",", ":")) + ";\n")
+
+
+def write_folder_index(site: Path, dst: Path | None = None, list_text: str | None = None) -> None:
+    try:
+        if list_text is None:
+            list_text = (site / "site" / "course-list.js").read_text(encoding="utf-8")
+        txt = folder_index_text(site, list_text)
+        out = (dst or site) / "site" / "folder-index.js"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if not out.is_file() or out.read_text(encoding="utf-8") != txt:
+            out.write_text(txt, encoding="utf-8")
+    except OSError as e:
+        print("  Could not write the folder index: " + str(e.strerror or e))
 
 
 def refresh_launcher() -> None:
@@ -267,6 +337,8 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
             low = rp.lower()
             if low in ex_f or any(low.startswith(x) for x in ex_d):
                 continue
+            if low == FOLDER_INDEX:
+                continue
             if student_list is not None and low == "site/course-list.js":
                 continue
             a, b = Path(d) / f, dst / rel / f
@@ -283,6 +355,9 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
                 copied += 1
             except OSError as e:
                 errors.append(f"{rp}: {e.strerror or e}")
+    write_folder_index(src)
+    write_folder_index(src, dst, student_list)
+    sent.append(FOLDER_INDEX)
     if student_list is not None:
         try:
             t = dst / "site" / "course-list.js"
@@ -457,6 +532,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/list":
                 if not root:
                     return self.err(409, "site folder not set")
+                write_folder_index(root)   # files added to a folder in Explorer show up on the site
                 return self.js({"site": str(root), "files": list_files(root)})
             if path == "/api/file":
                 if not root:
@@ -529,6 +605,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:
                 pass
             return self.err(500, f"Could not write {p}: {e.strerror or e}")
+        if _norm(str(p.relative_to(root))) == "site/course-list.js":
+            write_folder_index(root)
         return self.js({"ok": True, "size": len(data)})
 
     def do_POST(self):
@@ -563,6 +641,9 @@ class Handler(BaseHTTPRequestHandler):
         root = site_root()
         if not root:
             return self.err(409, "site folder not set")
+        if path == "/api/folderindex":
+            write_folder_index(root)
+            return self.js({"ok": True})
         if path == "/api/mkdir":
             try:
                 inside(root, str(req.get("path", ""))).mkdir(parents=True, exist_ok=True)
@@ -626,6 +707,7 @@ def main() -> int:
     root = site_root()
     if root:
         r = sync_engine(root)
+        write_folder_index(root)
         if r["written"] or r["removed"]:
             print("  Site engine files brought up to date: " + str(r["written"]) + " written, " + str(r["removed"]) + " removed.")
     srv = None
