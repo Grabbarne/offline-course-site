@@ -138,7 +138,7 @@
     dropCopying: ["Copying {n} of {t}:"], dropDone: ["Copied {n} files ({s} were already there). Press \"Save changes\"."],
     dropFailed: ["{f} files could not be copied."], dropNoPage: ["Open a page in the left menu first, then drop the files on it."],
     siteBtn: ["Site settings"], siteMark: ["Short mark in the top left corner (1-4 letters)"],
-    siteLangs: ["Languages"], siteLangsHelp: ["Write the language code, a space and its name, e.g. \"en English\" or \"de Deutsch\". With a second language, the site gets a language switch and every title gets a second box. Leave the second one empty for a site in one language."],
+    siteLangs: ["Languages"], siteLangsHelp: ["Write the language code, a space and its name, e.g. \"en English\" or \"de Deutsch\". Your own button label: \"de=DEU Deutsch\". With a second language, the site gets a language switch and every title gets a second box. Leave the second one empty for a site in one language."],
     siteLang1: ["Main language"], siteLang2: ["Second language (optional)"], siteTitle: ["Site title ({L1})"], siteTitleL2: ["Site title ({L2})"],
     siteIntro: ["Welcome text on the front page ({L1})"], siteIntroL2: ["Welcome text on the front page ({L2})"],
     siteOrder: ["Order, colours and icons"], siteOrderHelp: ["Open a module in the left menu: move it up or down, give it an icon and a colour, rename its folder, or make it instructors only. \"+ Module\" and \"+ Section\" add new ones."],

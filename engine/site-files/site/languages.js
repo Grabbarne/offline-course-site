@@ -1,6 +1,7 @@
 /* Languages of the course site (engine file, replaced by updates).
    The languages come from this line near the top of site/course-list.js:
        site-languages: en English | de Deutsch
+   (a button label of your own: "de=DEU Deutsch").
    The first one is the main language. With a second one, the site shows a
    language switch (top right) and every title can be written in both.
    Only one language listed = no switch.
@@ -11,9 +12,10 @@
   function parse(text) {
     var list = [], m = String(text || "").match(/^[ \t]*site-languages[ \t]*:[ \t]*(.+)$/im);
     if (m) m[1].split("|").forEach(function (part) {
-      var w = part.trim().split(/\s+/), code = (w.shift() || "").toLowerCase();
+      // "de Deutsch", or with an own button label: "de=DEU Deutsch"
+      var w = part.trim().split(/\s+/), first = (w.shift() || "").split("="), code = first[0].toLowerCase(), label = (first[1] || "").trim();
       if (/^[a-z]{2,3}(-[a-z0-9]{2,8})?$/.test(code) && list.length < 2 && !list.some(function (l) { return l.code === code; }))
-        list.push({ code: code, name: w.join(" ") || code.toUpperCase(), label: code.toUpperCase() });
+        list.push({ code: code, name: w.join(" ") || code.toUpperCase(), label: label || code.toUpperCase() });
     });
     if (!list.length) list.push({ code: "en", name: "English", label: "EN" });
     return list;

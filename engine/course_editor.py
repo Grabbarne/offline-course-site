@@ -47,6 +47,8 @@ SETTINGS = DATA / "settings.json"
 DEFAULT_SITE = APP / "Site"
 SKIP_PUBLISH = {"site/backups", "_Templates"}
 RESULTS = APP / "Saved results"
+if not RESULTS.exists() and (APP / "Challenge results").is_dir():   # installations of older versions
+    RESULTS = APP / "Challenge results"
 MANIFEST = DATA / "published-files.json"
 ENGINE_LIST = "site/engine-files.txt"            # inside Site: which files the engine put there
 NEXT = APP / "_editor-next"                      # an update waiting for the next start
@@ -199,6 +201,76 @@ def write_folder_index(site: Path, dst: Path | None = None, list_text: str | Non
             out.write_text(txt, encoding="utf-8")
     except OSError as e:
         print("  Could not write the folder index: " + str(e.strerror or e))
+
+
+# ------------------------------------------------------------------ course lists of older versions
+# Older versions wrote the second language with other keys ("ua:", "about-ua:", "UA | file",
+# "site-title-ua:"). They are converted once, with a backup, when the program starts.
+LEGACY = re.compile(r"(?im)^[ \t]*(?:[#!][ \t]*)*(?:ua|about-ua|site-title-ua|site-intro-ua)[ \t]*:|^[ \t]*(?:[#!][ \t]*)*(?:ua|uk)[ \t]*\|")
+LANG_NAMES = {
+    "ar": "العربية", "bg": "Български", "cs": "Čeština", "da": "Dansk", "de": "Deutsch", "el": "Ελληνικά",
+    "en": "English", "es": "Español", "et": "Eesti", "fi": "Suomi", "fr": "Français", "hr": "Hrvatski",
+    "hu": "Magyar", "it": "Italiano", "ja": "日本語", "ko": "한국어", "lt": "Lietuvių", "lv": "Latviešu",
+    "nb": "Norsk", "nl": "Nederlands", "nn": "Nynorsk", "no": "Norsk", "pl": "Polski", "pt": "Português",
+    "ro": "Română", "ru": "Русский", "sk": "Slovenčina", "sl": "Slovenščina", "sr": "Српски",
+    "sv": "Svenska", "tr": "Türkçe", "uk": "Українська", "zh": "中文",
+}
+
+
+def guess_second_language(site: Path, first: str = "en") -> str:
+    """The most used lang="xx" in the site's pages, other than the main language."""
+    count: dict = {}
+    for d, dirs, files in os.walk(site):
+        dirs[:] = [x for x in dirs if x.lower() not in ("backups", "fonts") and not x.startswith(".")]
+        for f in files:
+            if not f.lower().endswith((".html", ".htm")):
+                continue
+            try:
+                txt = (Path(d) / f).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            txt = re.sub(r"<html[^>]*>", "", txt, count=1, flags=re.I)
+            for c in re.findall(r"""\blang\s*=\s*["']?([a-zA-Z]{2,3})(?![\w-])""", txt):
+                c = c.lower()
+                if c != first:
+                    count[c] = count.get(c, 0) + 1
+    return max(count, key=count.get) if count else ""
+
+
+def legacy_text(new: str) -> str:
+    new = re.sub(r"(?im)^([ \t]*(?:[#!][ \t]*)*)about-ua([ \t]*:)", r"\1about-l2\2", new)
+    new = re.sub(r"(?im)^([ \t]*(?:[#!][ \t]*)*)site-(title|intro)-ua([ \t]*:)", r"\1site-\2-l2\3", new)
+    new = re.sub(r"(?im)^([ \t]*(?:[#!][ \t]*)*)ua([ \t]*:)", r"\1l2\2", new)
+    return re.sub(r"(?im)^([ \t]*(?:[#!][ \t]*)*)(?:ua|uk)([ \t]*\|)", r"\1L2\2", new)
+
+
+def convert_legacy_list(site: Path) -> bool:
+    lst = site / "site" / "course-list.js"
+    try:
+        text = lst.read_text(encoding="utf-8")
+    except OSError:
+        return False
+    if not LEGACY.search(text):
+        return False
+    new = legacy_text(text)
+    if not re.search(r"(?im)^[ \t]*site-languages[ \t]*:", new):
+        second = guess_second_language(site)
+        line = "site-languages: en English" + (" | " + second + " " + LANG_NAMES.get(second, second.upper()) if second else "")
+        i = new.find("`")
+        j = new.find("\n", i)
+        m = re.search(r"(?m)^[ \t]*(SECTION|MODULE|SUB)[ \t]*:", new)
+        at = m.start() if m else (j + 1 if j > 0 else len(new))
+        new = new[:at] + line + "\n\n" + new[at:]
+    try:
+        bdir = site / "site" / "backups"
+        bdir.mkdir(parents=True, exist_ok=True)
+        (bdir / ("course-list before conversion " + time.strftime("%Y-%m-%d %H%M%S") + ".js")).write_text(text, encoding="utf-8")
+        lst.write_text(new, encoding="utf-8")
+        print("  The course list was converted to this version (a backup is in Site\\site\\backups).")
+        return True
+    except OSError as e:
+        print("  Could not convert the course list: " + str(e.strerror or e))
+        return False
 
 
 def refresh_launcher() -> None:
@@ -528,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
                 f = src / "site" / "course-list.js"
                 if not f.is_file():
                     return self.send(200, b"", "text/plain; charset=utf-8")
-                return self.send(200, f.read_bytes(), "text/plain; charset=utf-8")
+                return self.send(200, legacy_text(f.read_text(encoding="utf-8", errors="replace")).encode("utf-8"), "text/plain; charset=utf-8")
             if path == "/api/list":
                 if not root:
                     return self.err(409, "site folder not set")
@@ -636,6 +708,7 @@ class Handler(BaseHTTPRequestHandler):
             s.update({"site": site, "students": students})
             save_settings(s)
             if site:
+                convert_legacy_list(Path(site))
                 sync_engine(Path(site))
             return self.js({"ok": True})
         root = site_root()
@@ -706,6 +779,7 @@ def main() -> int:
     refresh_launcher()
     root = site_root()
     if root:
+        convert_legacy_list(root)
         r = sync_engine(root)
         write_folder_index(root)
         if r["written"] or r["removed"]:
