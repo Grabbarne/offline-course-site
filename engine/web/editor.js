@@ -316,7 +316,7 @@
     var site = { title: "", titleL2: "", intro: "", introL2: "", mark: "", languages: "" }, keep = [];
     header.forEach(function (l) {
       var m = l.trim().match(/^site-(title|title-l2|intro|intro-l2|mark|languages)\s*:\s*(.*)$/i);
-      if (m) site[{ "title": "title", "title-l2": "titleL2", "intro": "intro", "intro-l2": "introL2", "mark": "mark", "languages": "languages" }[m[1].toLowerCase()]] = m[2].trim();
+      if (m) { var sk = { "title": "title", "title-l2": "titleL2", "intro": "intro", "intro-l2": "introL2", "mark": "mark", "languages": "languages" }[m[1].toLowerCase()]; site[sk] = /^intro/.test(sk) ? introIn(m[2].trim()) : m[2].trim(); }
       else keep.push(l);
     });
     header = keep;
@@ -356,6 +356,10 @@
     });
     return out;
   }
+  // The list file is a JavaScript text in backticks: a line break must be written as \\n there
+  // (a plain \n would be a real new line and break the list), and \ as \\.
+  function introOut(v) { return String(v).trim().replace(/`/g, "'").replace(/\\/g, "\\\\").replace(/\$\{/g, "$ {").replace(/\r?\n/g, "\\\\n"); }
+  function introIn(v) { return String(v).replace(/\\\\n|\\n/g, "\n").replace(/\\\\/g, "\\"); }
   function serialize(model) {
     var out = ["window.COURSE_LIST = `"].concat(model.header.map(function (l) { return l.replace(/`/g, "'"); }));
     var st = model.site || {};
@@ -365,8 +369,8 @@
       if (clean(st.mark)) out.push("site-mark: " + clean(st.mark));
       if (clean(st.title)) out.push("site-title: " + clean(st.title));
       if (clean(st.titleL2)) out.push("site-title-l2: " + clean(st.titleL2));
-      if (clean(st.intro)) out.push("site-intro: " + String(st.intro).replace(/`/g, "'").replace(/\r?\n/g, "\\n").trim());
-      if (clean(st.introL2)) out.push("site-intro-l2: " + String(st.introL2).replace(/`/g, "'").replace(/\r?\n/g, "\\n").trim());
+      if (clean(st.intro)) out.push("site-intro: " + introOut(st.intro));
+      if (clean(st.introL2)) out.push("site-intro-l2: " + introOut(st.introL2));
     }
     model.sections.forEach(function (s) {
       out.push("", "");

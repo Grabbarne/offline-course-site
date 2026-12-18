@@ -275,6 +275,37 @@ def convert_legacy_list(site: Path) -> bool:
         return False
 
 
+INTRO_LINE = re.compile(r"(?im)^([ \t]*site-intro(?:-l2)?[ \t]*:)(.*)$")
+
+
+def fix_intro_lines(site: Path) -> bool:
+    """Version 1.3.0 and older wrote a line break in the welcome text as \n. Inside the list
+    file that is a real line break, so the site showed "comes before any SECTION" errors.
+    It must be \\n. Repaired once, with a backup."""
+    lst = site / "site" / "course-list.js"
+    try:
+        text = lst.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+    def fix(m):
+        v = re.sub(r"(?<!\\)\\n", r"\\\\n", m.group(2))
+        return m.group(1) + v
+    new = INTRO_LINE.sub(fix, text)
+    if new == text:
+        return False
+    try:
+        bdir = site / "site" / "backups"
+        bdir.mkdir(parents=True, exist_ok=True)
+        (bdir / ("course-list before intro repair " + time.strftime("%Y-%m-%d %H%M%S") + ".js")).write_text(text, encoding="utf-8")
+        lst.write_text(new, encoding="utf-8")
+        print("  The welcome text in the course list was repaired (a backup is in Site\\site\\backups).")
+        return True
+    except OSError as e:
+        print("  Could not repair the welcome text: " + str(e.strerror or e))
+        return False
+
+
 def refresh_launcher() -> None:
     """Copy newer launcher files (Start Course Editor.bat, READ ME FIRST.txt ...) next to _editor.
     The .bat runs this program inside one ( ... ) block, so rewriting it now is safe."""
@@ -754,6 +785,7 @@ class Handler(BaseHTTPRequestHandler):
             save_settings(s)
             if site:
                 convert_legacy_list(Path(site))
+                fix_intro_lines(Path(site))
                 sync_engine(Path(site))
             return self.js({"ok": True})
         root = site_root()
@@ -846,6 +878,7 @@ def main() -> int:
     root = site_root()
     if root:
         convert_legacy_list(root)
+        fix_intro_lines(root)
         r = sync_engine(root)
         write_folder_index(root)
         if r["written"] or r["removed"]:
