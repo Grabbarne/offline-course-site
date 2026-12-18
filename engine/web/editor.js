@@ -90,6 +90,8 @@
     newDir: ["New folder..."], newDirHelp: ["Makes an empty folder in this page's folder and adds it as one line. Then drop files on the page, or tick files and use \"Move into a folder...\"."],
     newDirDone: ["Folder {d} made. Press \"Save changes\"."],
     reveal: ["Show in folder"], revealHelp: ["Opens Explorer at this file"], revealDone: ["Explorer opens at the file (look at the taskbar if you don't see it)."],
+    busySave: ["Saving... please wait"], busyPub: ["Publishing: copying the site to the students' folder... please wait"],
+    busyWait: ["Still working on the last click. Please wait until the bar at the top is gone."],
     pickTo: ["Put in group"], pickSet: ["Move to group"], pickEmpty: ["Type or choose a group first."], pickDone: ["{n} files are now in {g}. Press \"Save changes\"."],
     uploadFiles: ["Upload files from this PC"],
     uploadNote: ["The files are added to this page's folder (they go into the Site folder with \"Download changes\"):"],
@@ -1180,11 +1182,11 @@
     var s = findSec(selected), it = s && el.getAttribute("data-id") ? findItem(s, el.getAttribute("data-id")) : null, idx = it ? s.entries.indexOf(it) : -1;
     switch (act) {
       case "connect": return connect();
-      case "zip": return downloadChanges();
+      case "zip": if (busyN) { toast(t("busyWait")); return; } return busy(SERVER ? "busyPub" : "busySave", downloadChanges);
       case "forget": return forgetChanges();
       case "settings": return settingsBox(false);
       case "update": return updateBox();
-      case "save": return save();
+      case "save": if (busyN) { toast(t("busyWait")); return; } return save();
       case "download": return download();
       case "itemUp": if (idx > 0) { s.entries.splice(idx - 1, 0, s.entries.splice(idx, 1)[0]); touch(); renderMain(true); } return;
       case "itemDown": if (idx >= 0 && idx < s.entries.length - 1) { s.entries.splice(idx + 1, 0, s.entries.splice(idx, 1)[0]); touch(); renderMain(true); } return;
@@ -1852,7 +1854,29 @@
     var f = document.querySelector(".ed-form[data-item] [data-act='itemDone']");
     if (f) f.click();
   }
-  async function save() {
+  // ---- "working on it" bar for Save and Publish (and no second start while one runs)
+  var busyN = 0, busyTimer = null;
+  function busyBar() {
+    var b = $("busyBar");
+    if (!b) { b = document.createElement("div"); b.id = "busyBar"; b.setAttribute("role", "status"); b.innerHTML = '<div class="bb-text"></div><div class="bb-track"><div class="bb-run"></div></div>'; document.body.appendChild(b); }
+    return b;
+  }
+  async function busy(label, fn) {
+    busyN++;
+    if (busyN === 1) {
+      var b = busyBar(), t0 = Date.now(), txt = b.querySelector(".bb-text");
+      var tick = function () { var sec = Math.round((Date.now() - t0) / 1000); txt.textContent = t(label) + (sec >= 2 ? " (" + sec + " s)" : ""); };
+      tick(); busyTimer = setInterval(tick, 1000);
+      document.body.classList.add("is-busy");
+    }
+    try { return await fn(); }
+    finally {
+      busyN--;
+      if (!busyN) { clearInterval(busyTimer); document.body.classList.remove("is-busy"); var bb = $("busyBar"); if (bb) bb.remove(); }
+    }
+  }
+  function save() { return busy("busySave", saveNow); }
+  async function saveNow() {
     closeOpenForm();
     var text = serialize(model);
     try {
