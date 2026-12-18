@@ -38,6 +38,15 @@ window.COURSE_TRANSLATIONS = {
     folderEmpty: "",   // This folder is empty.
     folderNoIndex: "", // The list of this folder is not ready yet. Open the Course editor and press \"Save and publ
     folderFilter: "",  // Find a file in this folder
+    locBtn: "",        // Where is this file?
+    locHead: "",       // This file opens in its own program
+    locWhere: "",      // The browser cannot open this file itself. It is in this folder:
+    locCopy: "",       // Copy folder path
+    locCopied: "",     // Copied
+    locClose: "",      // Close
+    locDownload: "",   // Download a copy instead
+    locSteps: "",      // three steps separated by |  (open Explorer | paste the path | double-click the file)
+    locWeb: "",        // On the server, the file is in this folder of the course site:
     open: "",          // Open
     up: "",            // Up
     folders: "",       // Folders

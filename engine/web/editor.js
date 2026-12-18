@@ -89,6 +89,7 @@
     pickIntoDone: ["{n} files moved into {d}."],
     newDir: ["New folder..."], newDirHelp: ["Makes an empty folder in this page's folder and adds it as one line. Then drop files on the page, or tick files and use \"Move into a folder...\"."],
     newDirDone: ["Folder {d} made. Press \"Save changes\"."],
+    reveal: ["Show in folder"], revealHelp: ["Opens Explorer at this file"], revealDone: ["Explorer opens at the file (look at the taskbar if you don't see it)."],
     pickTo: ["Put in group"], pickSet: ["Move to group"], pickEmpty: ["Type or choose a group first."], pickDone: ["{n} files are now in {g}. Press \"Save changes\"."],
     uploadFiles: ["Upload files from this PC"],
     uploadNote: ["The files are added to this page's folder (they go into the Site folder with \"Download changes\"):"],
@@ -976,6 +977,7 @@
       '<button class="btn ghost sm" title="' + t("moveDown") + '" data-act="itemDown" data-id="' + it.uid + '"' + (idx === count - 1 ? " disabled" : "") + ">&#8595;</button>" +
       (!it.link && /\.html?$/i.test(it.file) && SERVER ? '<button class="btn sm" data-act="pageEdit" data-id="' + it.uid + '">' + t("peEdit") + "</button>" : "") +
       (!it.link && /\.html?$/i.test(it.file) ? '<button class="btn ghost sm" data-act="pageText" data-id="' + it.uid + '">' + t("txEdit") + "</button>" : "") +
+      (!it.link && SERVER && root ? '<button class="btn ghost sm" data-act="revealItem" data-id="' + it.uid + '" title="' + esc(t("revealHelp")) + '">' + t("reveal") + "</button>" : "") +
       '<button class="btn ghost sm" data-act="editItem" data-id="' + it.uid + '">' + t("edit") + "</button>" +
       '<button class="btn ghost sm" data-act="moveItem" data-id="' + it.uid + '">' + t("mvBtn") + "</button>" +
       '<button class="btn ghost sm' + (it.instr ? " on" : "") + '" data-act="instrItem" data-id="' + it.uid + '" title="' + esc(t("instrHelp")) + '">' + (it.instr ? t("instrOn") : t("instrOff")) + "</button>" +
@@ -1260,6 +1262,12 @@
         var allp = same.every(function (e) { return picked.has(e.uid); });
         same.forEach(function (e) { if (allp) picked.delete(e.uid); else picked.add(e.uid); });
         renderMain(true); return;
+      }
+      case "revealItem": {
+        var ri = findItem(s, el.getAttribute("data-id")); if (!ri) return;
+        try { await api("POST", "/api/reveal", JSON.stringify({ path: resolvePath(s.folder, ri.file).replace(/\/+$/, "") })); toast(t("revealDone")); }
+        catch (e) { toast(e.status === 404 ? t("notFound") + ": " + ri.file : t("saveFailed") + " " + (e.message || e), true); }
+        return;
       }
       case "pickRemove": {
         var nr = s.entries.filter(function (e) { return e.type === "item" && picked.has(e.uid); }).length;

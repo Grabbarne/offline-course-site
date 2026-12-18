@@ -35,6 +35,11 @@
     instr: ["Instructors only"],
     tagLink: ["LINK"], tagFolder: ["FOLDER"], folderFiles: ["files in this folder and its folders"],
     folderEmpty: ["This folder is empty."], folderNoIndex: ["The list of this folder is not ready yet. Open the Course editor and press \"Save and publish\"."],
+    locBtn: ["Where is this file?"], locHead: ["This file opens in its own program"],
+    locWhere: ["The browser cannot open this file itself. It is in this folder:"],
+    locCopy: ["Copy folder path"], locCopied: ["Copied"], locClose: ["Close"], locDownload: ["Download a copy instead"],
+    locSteps: ["Press the Windows key + E to open Explorer.|Click the address bar at the top, press Ctrl + V, then press Enter.|Double-click the file to open it."],
+    locWeb: ["On the server, the file is in this folder of the course site:"],
     folderFilter: ["Find a file in this folder"], open: ["Open"], up: ["Up"], folders: ["Folders"], tagPage: ["PAGE"], tagVideo: ["VIDEO"]
   };
   // words in the second language come from site/translations.js (ui: { key: "text" })
@@ -154,6 +159,47 @@
   function secAbout(s) { return isL2() && s.aboutL2 ? s.aboutL2 : s.about; }
   function hoursText(h) { return isL2() ? h.replace(/theory/g, LANGS.tr("words", "theory") || "theory").replace(/practice/g, LANGS.tr("words", "practice") || "practice") : h; }
   function total(s) { var n = s.items.length; s.subs.forEach(function (c) { n += total(c); }); return n; }
+  // ---------- files the browser cannot open: show where they are instead of downloading ----------
+  function locAttr(path) { return 'href="' + href(path) + '" data-loc="' + esc(path) + '"'; }
+  function winFolder(path) {
+    // the folder on disk / on the server share, when the site is opened as a folder (file://)
+    if (location.protocol !== "file:") return null;
+    try {
+      var u = new URL(href(path), location.href), p = decodeURIComponent(u.pathname);
+      p = p.replace(/\/[^\/]*$/, "");
+      if (u.host) return "\\\\" + u.host + p.replace(/\//g, "\\");
+      if (/^\/[a-z]:/i.test(p)) return p.slice(1).replace(/\//g, "\\");
+      return p;
+    } catch (e) { return null; }
+  }
+  function copyText(text, btn) {
+    function done() { btn.textContent = t("locCopied") + " \u2713"; }
+    function old() { var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) {} ta.remove(); }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
+  }
+  function showLoc(path) {
+    var name = path.split("/").pop(), win = winFolder(path), rel = path.split("/").slice(0, -1).join(" \u203a ");
+    var box = document.createElement("div"); box.className = "locwrap";
+    box.innerHTML = '<div class="locbox" role="dialog" aria-modal="true"><h2>' + esc(t("locHead")) + '</h2><p class="locname">' + esc(name) + "</p>" +
+      (win ? "<p>" + esc(t("locWhere")) + '</p><div class="locpath"><code>' + esc(win) + '</code><button class="btn" data-copy>' + esc(t("locCopy")) + "</button></div>" +
+        "<ol>" + t("locSteps").split("|").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>"
+        : "<p>" + esc(t("locWeb")) + '</p><div class="locpath"><code>' + esc(rel || "/") + "</code></div>") +
+      '<div class="locacts"><a class="btn ghost" href="' + href(path) + '" download>' + esc(t("locDownload")) + '</a><button class="btn" data-close>' + esc(t("locClose")) + "</button></div></div>";
+    function close() { box.remove(); document.removeEventListener("keydown", onKey); }
+    function onKey(e) { if (e.key === "Escape") close(); }
+    box.addEventListener("click", function (e) {
+      if (e.target === box || e.target.hasAttribute("data-close")) close();
+      else if (e.target.hasAttribute("data-copy")) copyText(win, e.target);
+    });
+    document.addEventListener("keydown", onKey);
+    document.body.appendChild(box);
+    var b = box.querySelector("[data-copy]") || box.querySelector("[data-close]"); if (b) b.focus();
+  }
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a[data-loc]");
+    if (!a || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault(); showLoc(a.getAttribute("data-loc"));
+  });
   function viewable(it) { return !it.link && !it.folder && !!VIEWABLE[L(it).ext]; }
   function withLang(path, e) { return /^html?$/.test(e) ? href(path) + "?lang=" + LANG : href(path); }
 
@@ -237,11 +283,10 @@
         '<span class="file-name">' + esc(f.name) + badges(it) + '</span></a><span class="file-actions"><span class="small-note">' + cnt + " " + t("files") + "</span></span></div>";
     }
     var canView = viewable(it);
-    var main = canView ? "#/" + s.id + "/" + idx : href(f.path);
-    return '<div class="file"><a class="file-main" href="' + main + '"' + (canView ? "" : " download") + ">" + fileIcon(it) +
+    return '<div class="file"><a class="file-main" ' + (canView ? 'href="#/' + s.id + "/" + idx + '"' : locAttr(f.path)) + ">" + fileIcon(it) +
       '<span class="file-name">' + esc(f.name) + badges(it) + "</span></a><span class=\"file-actions\">" +
       (canView ? '<a class="btn ghost" href="' + withLang(f.path, f.ext) + '" target="_blank" rel="noopener">' + t("newTab") + "</a>" : "") +
-      (f.original ? '<a class="btn ghost" href="' + href(f.original) + '" download title="' + t("download") + '">' + esc(f.origExt.toUpperCase()) + " &#8595;</a>" : "") +
+      (f.original ? '<a class="btn ghost" ' + locAttr(f.original) + ' title="' + t("locBtn") + '">' + esc(f.origExt.toUpperCase()) + " &#128193;</a>" : "") +
       "</span></div>";
   }
   function groupsOf(items) {
@@ -323,7 +368,7 @@
   function fileLink(full, name, extra) {
     var e = ext(name), canView = !!VIEWABLE[e];
     var p = withLang(full, e);
-    return '<a class="file-main" href="' + p + '"' + (canView ? ' target="_blank" rel="noopener"' : " download") + ">" +
+    return '<a class="file-main" ' + (canView ? 'href="' + p + '" target="_blank" rel="noopener"' : locAttr(full)) + ">" +
       '<span class="ficon ' + (e === "pdf" ? "pdf" : /pptx?|key|odp/.test(e) ? "ppt" : /docx?|odt|md|txt/.test(e) ? "doc" : /xlsx?|ods|csv/.test(e) ? "xls" : /html?/.test(e) ? "web" : /mp4|webm/.test(e) ? "vid" : "other") + '">' +
       esc((e || "file").toUpperCase().slice(0, 4)) + "</span>" + '<span class="file-name">' + esc(name) + (extra || "") + "</span></a>";
   }
@@ -402,7 +447,7 @@
       (next !== null ? '<a class="btn ghost" href="#/' + s.id + "/" + next + '">' + t("next") + " &#8250;</a>" : "") +
       '<button class="btn" id="fsBtn">' + t("fullscreen") + "</button>" +
       '<a class="btn ghost" href="' + src + '" target="_blank" rel="noopener">' + t("newTab") + "</a>" +
-      (f.original ? '<a class="btn ghost" href="' + href(f.original) + '" download>' + esc(f.origExt.toUpperCase()) + " &#8595;</a>" : "") +
+      (f.original ? '<a class="btn ghost" ' + locAttr(f.original) + ' title="' + t("locBtn") + '">' + esc(f.origExt.toUpperCase()) + " &#128193;</a>" : "") +
       '</div></div><div class="vframe" id="vframe">' + body + "</div></div>";
     document.getElementById("fsBtn").onclick = function () {
       var el = document.getElementById("vframe"), fn = el.requestFullscreen || el.webkitRequestFullscreen;

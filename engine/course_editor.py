@@ -23,6 +23,7 @@ import os
 import re
 import secrets
 import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -760,6 +761,27 @@ class Handler(BaseHTTPRequestHandler):
             return self.err(409, "site folder not set")
         if path == "/api/folderindex":
             write_folder_index(root)
+            return self.js({"ok": True})
+        if path == "/api/reveal":
+            # open Explorer at a file (selected) or folder of the Site
+            try:
+                p = inside(root, str(req.get("path", "")))
+            except PermissionError:
+                return self.err(403, "bad path")
+            if not p.exists():
+                return self.err(404, "not found")
+            try:
+                if os.name == "nt":
+                    if p.is_dir():
+                        subprocess.Popen(["explorer", str(p)])
+                    else:
+                        subprocess.Popen('explorer /select,"' + str(p) + '"')
+                elif sys.platform == "darwin":
+                    subprocess.Popen(["open", "-R", str(p)])
+                else:
+                    subprocess.Popen(["xdg-open", str(p if p.is_dir() else p.parent)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except OSError as e:
+                return self.err(500, str(e.strerror or e))
             return self.js({"ok": True})
         if path == "/api/mkdir":
             try:
