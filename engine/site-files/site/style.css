@@ -172,3 +172,4 @@ body.viewing .main { padding: 0; overflow: hidden; display: flex; flex-direction
 .locbox .locpath code { flex: 1; min-width: 200px; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; word-break: break-all; font-size: 14px; user-select: all; }
 .locbox ol { margin: 0 0 14px; padding-left: 22px; }
 .locbox .locacts { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.locbox .locmsg { background: var(--teal-soft); border-radius: 6px; padding: 8px 10px; margin: 0 0 12px; }

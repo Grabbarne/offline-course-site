@@ -40,6 +40,8 @@
     locCopy: ["Copy folder path"], locCopied: ["Copied"], locClose: ["Close"], locDownload: ["Download a copy instead"],
     locSteps: ["Press the Windows key + E to open Explorer.|Click the address bar at the top, press Ctrl + V, then press Enter.|Double-click the file to open it."],
     locWeb: ["On the server, the file is in this folder of the course site:"],
+    locOpening: ["Opening Explorer at the file..."], locOpened: ["Explorer is open at the file. Look at the taskbar if you don't see it."],
+    locNoOpen: ["Explorer could not be opened from here. Copy the folder path instead."], locExplorer: ["Open in Explorer again"],
     folderFilter: ["Find a file in this folder"], open: ["Open"], up: ["Up"], folders: ["Folders"], tagPage: ["PAGE"], tagVideo: ["VIDEO"]
   };
   // words in the second language come from site/translations.js (ui: { key: "text" })
@@ -177,22 +179,42 @@
     function old() { var ta = document.createElement("textarea"); ta.value = text; document.body.appendChild(ta); ta.select(); try { document.execCommand("copy"); done(); } catch (e) {} ta.remove(); }
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
   }
+  // the full folder of a file: from the address of the page (opened as a folder), or from
+  // site/site-path.js, which the Course editor writes into every copy of the site
+  function fullFolder(path) {
+    var w = winFolder(path); if (w) return w;
+    var base = window.COURSE_SITE_PATH; if (!base) return null;
+    var sep = base.indexOf("\\") >= 0 ? "\\" : "/", dirs = path.split("/").slice(0, -1);
+    return base.replace(/[\\\/]+$/, "") + (dirs.length ? sep + dirs.join(sep) : "");
+  }
   function showLoc(path) {
-    var name = path.split("/").pop(), win = winFolder(path), rel = path.split("/").slice(0, -1).join(" \u203a ");
+    var name = path.split("/").pop(), win = fullFolder(path), rel = path.split("/").slice(0, -1).join(" \u203a ");
+    var ed = window.EDITOR_SERVER && window.EDITOR_SERVER.token;
     var box = document.createElement("div"); box.className = "locwrap";
     box.innerHTML = '<div class="locbox" role="dialog" aria-modal="true"><h2>' + esc(t("locHead")) + '</h2><p class="locname">' + esc(name) + "</p>" +
+      (ed ? '<p class="locmsg" data-msg>' + esc(t("locOpening")) + "</p>" : "") +
       (win ? "<p>" + esc(t("locWhere")) + '</p><div class="locpath"><code>' + esc(win) + '</code><button class="btn" data-copy>' + esc(t("locCopy")) + "</button></div>" +
-        "<ol>" + t("locSteps").split("|").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>"
+        (ed ? "" : "<ol>" + t("locSteps").split("|").map(function (x) { return "<li>" + esc(x) + "</li>"; }).join("") + "</ol>")
         : "<p>" + esc(t("locWeb")) + '</p><div class="locpath"><code>' + esc(rel || "/") + "</code></div>") +
-      '<div class="locacts"><a class="btn ghost" href="' + href(path) + '" download>' + esc(t("locDownload")) + '</a><button class="btn" data-close>' + esc(t("locClose")) + "</button></div></div>";
+      '<div class="locacts">' + (ed ? '<button class="btn ghost" data-reveal>' + esc(t("locExplorer")) + "</button>" : "") +
+      '<a class="btn ghost" href="' + href(path) + '" download>' + esc(t("locDownload")) + '</a><button class="btn" data-close>' + esc(t("locClose")) + "</button></div></div>";
     function close() { box.remove(); document.removeEventListener("keydown", onKey); }
     function onKey(e) { if (e.key === "Escape") close(); }
+    // opened from the Course editor: the editor program can open Explorer at the file
+    function reveal() {
+      var m = box.querySelector("[data-msg]");
+      fetch("/api/reveal", { method: "POST", headers: { "X-Editor-Token": ed }, body: JSON.stringify({ path: path }) })
+        .then(function (r) { if (!r.ok) throw new Error(r.status); if (m) m.textContent = t("locOpened"); })
+        .catch(function () { if (m) m.textContent = t("locNoOpen"); });
+    }
     box.addEventListener("click", function (e) {
       if (e.target === box || e.target.hasAttribute("data-close")) close();
       else if (e.target.hasAttribute("data-copy")) copyText(win, e.target);
+      else if (e.target.hasAttribute("data-reveal")) reveal();
     });
     document.addEventListener("keydown", onKey);
     document.body.appendChild(box);
+    if (ed) reveal();
     var b = box.querySelector("[data-copy]") || box.querySelector("[data-close]"); if (b) b.focus();
   }
   document.addEventListener("click", function (e) {

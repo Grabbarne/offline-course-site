@@ -136,6 +136,21 @@ def sync_engine(site: Path) -> dict:
 
 
 FOLDER_INDEX = "site/folder-index.js"
+SITE_PATH = "site/site-path.js"
+
+
+def write_site_path(site: Path) -> None:
+    """site/site-path.js: the folder this copy of the site is in (e.g. \\\\server\\Students\\Course).
+    The site shows it in the "where is this file" box, also when it is opened over http://."""
+    try:
+        txt = ("/* Made by the Course Site Editor: where this copy of the site is. Do not edit. */\n"
+               "window.COURSE_SITE_PATH = " + json.dumps(os.path.abspath(str(site)), ensure_ascii=False) + ";\n")
+        out = site / SITE_PATH
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if not out.is_file() or out.read_text(encoding="utf-8") != txt:
+            out.write_text(txt, encoding="utf-8")
+    except OSError as e:
+        print("  Could not write site/site-path.js: " + str(e.strerror or e))
 INDEX_SKIP = {"thumbs.db", "desktop.ini"}
 
 
@@ -468,7 +483,7 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
             low = rp.lower()
             if low in ex_f or any(low.startswith(x) for x in ex_d):
                 continue
-            if low == FOLDER_INDEX:
+            if low in (FOLDER_INDEX, SITE_PATH):
                 continue
             if student_list is not None and low == "site/course-list.js":
                 continue
@@ -489,6 +504,8 @@ def publish(src: Path, dst: Path, exclude_files=(), exclude_dirs=(), student_lis
     write_folder_index(src)
     write_folder_index(src, dst, student_list)
     sent.append(FOLDER_INDEX)
+    write_site_path(dst)
+    sent.append(SITE_PATH)
     if student_list is not None:
         try:
             t = dst / "site" / "course-list.js"
@@ -665,6 +682,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not root:
                     return self.err(409, "site folder not set")
                 write_folder_index(root)   # files added to a folder in Explorer show up on the site
+                write_site_path(root)
                 return self.js({"site": str(root), "files": list_files(root), "dirs": list_dirs(root)})
             if path == "/api/file":
                 if not root:
@@ -879,6 +897,7 @@ def main() -> int:
     if root:
         convert_legacy_list(root)
         fix_intro_lines(root)
+        write_site_path(root)
         r = sync_engine(root)
         write_folder_index(root)
         if r["written"] or r["removed"]:

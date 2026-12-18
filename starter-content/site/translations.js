@@ -47,6 +47,10 @@ window.COURSE_TRANSLATIONS = {
     locDownload: "",   // Download a copy instead
     locSteps: "",      // three steps separated by |  (open Explorer | paste the path | double-click the file)
     locWeb: "",        // On the server, the file is in this folder of the course site:
+    locOpening: "",    // Opening Explorer at the file...
+    locOpened: "",     // Explorer is open at the file. Look at the taskbar if you don't see it.
+    locNoOpen: "",     // Explorer could not be opened from here. Copy the folder path instead.
+    locExplorer: "",   // Open in Explorer again
     open: "",          // Open
     up: "",            // Up
     folders: "",       // Folders
